@@ -123,6 +123,13 @@
             <button type="button" data-scale="1.6" role="radio">160%</button>
           </div>
           <p class="hint">The size of the generated answers only. Or press <span class="kbd">Ctrl+=</span> / <span class="kbd">Ctrl+-</span> in Ace&rsquo;s window, and <span class="kbd">Ctrl+0</span> for the default (110%).</p>
+          <label class="field-label" style="margin-top:12px;display:block">Answer length</label>
+          <div class="theme-seg" id="answerLengthSeg" role="radiogroup" aria-label="Answer length">
+            <button type="button" data-length="short" role="radio">Short</button>
+            <button type="button" data-length="normal" role="radio">Normal</button>
+            <button type="button" data-length="detailed" role="radio">Detailed</button>
+          </div>
+          <p class="hint">How long spoken answers are. Short: the direct answer in 2 or 3 sentences, up to about 130 words for an introduction or update. Code and diagrams are not affected.</p>
           <div class="field" id="windowSizeField" style="margin-top:12px">
             <label for="windowWidth">Window width</label>
             <input type="range" id="windowWidth" min="320" max="1200" step="10" />

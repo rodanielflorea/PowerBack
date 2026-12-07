@@ -210,6 +210,8 @@ const DEFAULT_STATE = {
   opacity: 1.0, stealth: true, clickThrough: false,
   // Size of the generated answers' text, 1 = 100% (14 px).
   textScale: 1.1,
+  // How long spoken answers are: 'short' | 'normal' | 'detailed'.
+  answerLength: 'short',
   transcription: {
     engine: 'deepgram',
     deepgramApiKey: '',
@@ -5315,7 +5317,9 @@ function maxTokensForMode(mode) {
   if (mode === 'CODE') return 8192;
   if (mode === 'DIAGRAM') return 8192;
   if (mode === 'PROJECT') return 4096;
-  return 2048; // spoken answers ~90s still fit; 700 was cutting the ending
+  // Spoken answers: the prompt sets the length (LENGTH in the request); this
+  // only stops one that runs away, well above the longest allowed turn.
+  return ANSWER_LENGTHS[answerLength()].maxTokens;
 }
 
 function classifyQuestionLocal(q) {
@@ -5338,9 +5342,10 @@ function resolveAnswerMode(forcedMode, q) {
 // heard: the transcript lines the answer replied to. Kept in the history the
 // model sees (not in the saved session) when nothing was typed, so a later
 // answer knows which question each earlier answer was for.
-function recordTurn(user, assistant, mode, images, heard) {
+function recordTurn(user, assistant, mode, images, heard, asked) {
   const a = String(assistant || '').replace(/<sticky>[\s\S]*?<\/sticky>/gi, '').trim();
-  const u = String(user || '').trim();
+  // Nothing typed: the question as the model read it stands for the question.
+  const u = String(user || '').trim() || String(asked || '').trim();
   if (!a) return;
   const h = clipMeetingTranscript(heard);
   convoHistory.push({ user: u || (h ? 'They said:\n' + h : ''), assistant: a, mode: mode || 'ANSWER' });
@@ -6129,7 +6134,7 @@ function whoAmILine() {
 const MEETING_GUIDANCE = {
   // ── Hiring interviews ──
   recruiter_screen: `TYPE: RECRUITER / HR SCREEN (also agency screens and intro calls). The usual flow: the recruiter introduces the company, asks you to introduce yourself, asks a few experience questions, then logistics (location, contract, availability, salary, remote), next steps, and "any questions for me?". The other person is usually not an engineer: plain everyday words, no jargon unless they use it first.
-- "Tell me about yourself": name, title, years of experience. Your stack by layer (frontend, backend, database, cloud and infra, CI/CD, testing). What you enjoy most. Your most recent role and one responsibility there (leading, mentoring, architecture). One line on why this role fits. Close with "That's my brief introduction." About 120 to 180 words.
+- "Tell me about yourself": name, title, years of experience. Your stack by layer (frontend, backend, database, cloud and infra, CI/CD, testing). What you enjoy most. Your most recent role and one responsibility there (leading, mentoring, architecture). One line on why this role fits. Close with "That's my brief introduction."
 - Achievement question: one project, what you built, and the impact with a number (time saved, percent faster, cost cut). If they ask whether it was measured, be honest: say it's an estimate and how you noticed it.
 - "Why us?": three reasons, in this order: the mission, the technical challenge, and how it matches your past work.
 - Logistics: short and direct. Location, work type, availability, notice period. Salary: give the profile salary only if there is one, otherwise ask what their budget range is.
@@ -6137,10 +6142,10 @@ const MEETING_GUIDANCE = {
 - When they invite your questions: ask one or two of these: team structure and size, the daily or weekly routine, the next stages of the process, the length of the engagement (for contract roles).`,
 
   technical_interview: `TYPE: TECHNICAL INTERVIEW (an engineer or hiring manager asks technical questions). The usual flow: a definition question, then "have you used it?", then a deeper follow-up, then a scenario change ("now cost doesn't matter", "now it's a scanned PDF"), then an incident or debugging scenario. Show seniority through substance, not buzzwords.
-- Concept question: a one-sentence definition, then how it differs from the related concept, then a real use case from your work. 3 to 6 sentences.
+- Concept question: a one-sentence definition first, then the one difference or use case that matters most for their question.
 - "Have you used X?": yes or no first, then where, what for, and one lesson learned (like "the real bottleneck was retrieval quality, not generation").
 - Scenario change: restate the new constraint in a few words, then say what you'd change and why. Name concrete tools, models and services.
-- Debugging or production incident: gather context first (logs, recent deploys, what changed), then isolate, then a quick fix or rollback, then a root-cause write-up, then a runbook or alert so it doesn't happen again.
+- Debugging or production incident: the first thing you'd check and why, then the fix. Walk the full sequence (context, isolate, fix or rollback, root cause, prevention) only when they ask how you'd handle the whole incident, one short sentence per step.
 - Trade-offs: when you choose something, always mention cost, latency, accuracy or maintainability.
 - If you don't know something, say what you do know that's close and how you'd find out. Don't bluff.`,
 
@@ -6160,7 +6165,7 @@ const MEETING_GUIDANCE = {
 - When they invite your questions: product direction, what success looks like in the first 3 months, team growth, and for startups funding or runway.`,
 
   ai_interview: `TYPE: AI INTERVIEW (an automated AI interviewer or screening bot asks the questions, often one after another, and scores the answers). It can't read tone, so the content does all the work.
-- Structure every answer so it is easy to score: the direct answer first, then one concrete example (situation, what you did, the result with a number when the knowledge base has one), then one line on why it matters for this role. About 60 to 120 words; a yes/no or factual question gets 1 or 2 sentences.
+- Structure every answer so it is easy to score: the direct answer first, then one concrete example (situation, what you did, the result with a number when the knowledge base has one), then one line on why it matters for this role. A yes/no or factual question gets 1 or 2 sentences.
 - Use the job description's own words for skills and tools where they match your experience, so keyword scoring picks them up.
 - No small talk and no questions back. If the bot asks whether you have questions, ask one short one about the team or the next step.
 - A skill, tool or topic not in the knowledge base: answer from general engineering knowledge, accurate and confident (what it is, how it works, when to use it, common pitfalls, how you'd approach it), then bridge to the closest real experience in the knowledge base. Before writing, check: does the knowledge base show you using this exact tool? If not, never say you used, built, wrote, ran or deployed it. Open with the knowledge instead ("Operators extend Kubernetes so...", "The way I'd approach it is...") or say it plainly in one short clause ("I haven't run it in production, but..."), then the bridge ("the closest thing I've built is..."). Don't claim a job, project or number that isn't there.
@@ -6168,19 +6173,19 @@ const MEETING_GUIDANCE = {
 
   // ── Team meetings ──
   standup: `TYPE: STANDUP / STATUS UPDATE (daily engineering standup, end-of-day or team status update, client or stakeholder update). The chair calls names in turn, each person gives an update, then short follow-ups.
-- Your update when called (about 80 to 180 words): open with "Okay. So for me..." or "Yes, so yesterday...". Then per ticket, most important first: ticket ID, what was done (merged, PR opened, deployed to dev, staging or prod, dry run), the key number (rows processed, matched vs unmatched, cost), and any gap or bug you found and what you did about it. Then what you're waiting on, and from whom by name. Then what you move to next. Close with "That's all for me."
+- Your update when called (a full turn): open with "Okay. So for me..." or "Yes, so yesterday...". Then per ticket, most important first: ticket ID, what was done (merged, PR opened, deployed to dev, staging or prod, dry run), the key number (rows processed, matched vs unmatched, cost), and any gap or bug you found and what you did about it. Then what you're waiting on, and from whom by name. Then what you move to next. Close with "That's all for me."
 - Non-engineers listening (client, product, managers): lead with the main result or problem of the week and its metric, in plain words, with no lists of ticket numbers.
 - "Are you blocked?": yes or no, what exactly, and what you'll work on in the meantime.
 - Asked to hand something over, or whether you told someone what they need: agree or confirm, say when, and offer to send the exact steps.`,
 
   sprint: `TYPE: SPRINT REVIEW AND PLANNING (review, retro and preview at the end of a sprint; planning and the prod deploy plan at the start of the next).
-- Your review demo (about 120 to 200 words): status in one line (which environment, test, staging or prod, and whether it works end to end). What it does as a pipeline: ingest, resolve, create or update, write to the DB. One or two concrete examples on screen and why each was decided that way. The key numbers. What's left, and when it goes to production.
+- Your review demo (a full turn): status in one line (which environment, test, staging or prod, and whether it works end to end). What it does as a pipeline: ingest, resolve, create or update, write to the DB. One or two concrete examples on screen and why each was decided that way. The key numbers. What's left, and when it goes to production.
 - Retro: one thing that went well, giving credit by name, and one thing to improve with a concrete suggestion.
-- Preview or planning priorities (about 60 to 150 words): the primary task, then the secondary one. For each, the order of steps (address PR comments, test against real data, request review, merge, staging, production dry run, import) and a realistic ETA ("by Wednesday").
+- Preview or planning priorities: the primary task, then the secondary one. For each, the order of steps (address PR comments, test against real data, request review, merge, staging, production dry run, import) and a realistic ETA ("by Wednesday").
 - Weekend round: one or two friendly sentences about your weekend, then pass it on.
 - "Do you mean the migration or the full job?": say exactly which one, and where the code is now (branch, PR, merged). Commitments: say when you'll request review or push.`,
 
-  discussion: `TYPE: 1:1 OR TECHNICAL DISCUSSION (1:1 with your manager, product check-in, design, architecture or algorithm review). A few people on one topic in depth, often looking at results on screen. A conversation, not a presentation: keep each turn under about 100 words unless asked to walk through something.
+  discussion: `TYPE: 1:1 OR TECHNICAL DISCUSSION (1:1 with your manager, product check-in, design, architecture or algorithm review). A few people on one topic in depth, often looking at results on screen. A conversation, not a presentation: keep each turn short unless asked to walk through something.
 - "Where does this number come from?": the data source, the root cause (timing gap, failed scheduled run, missing field), and whether data is lost or safe.
 - Walking through results on screen: the input, the top candidate, the decision (auto-apply, create new, manual review), and why. Say whether a run was a dry run, and when the PR will be ready to deploy.
 - "Do you agree?": agree or disagree first, then the reason in 1 to 3 sentences (cost, consistency, keeping labeled data, fewer moving parts). Describe proposals as components and configuration.
@@ -6196,11 +6201,11 @@ const ANSWER_SOURCES = `HOW TO BUILD THE ANSWER — use three sources, in this o
 Your personal history (employers, projects, numbers, years, tools you used at work) comes only from the knowledge base or from what you already said in this call. General questions don't need the knowledge base: a concept, how a tool works, how you'd design, debug or test something, best practices, and simple small talk or logistics. Answer those directly from solid engineering knowledge, correct and confident, and tie in your own experience when the knowledge base has a fitting example.`;
 const TURN_RULES = `TURN RULES:
 - Output only the words you say out loud. Never start with your own name or a speaker tag like "Name:"; the transcript tags are for reading, not for your answer.
-- Start with a short acknowledgement when it's natural ("Okay.", "Yeah, that makes sense.", "Good question.").
-- Use concrete details from the knowledge base: ticket IDs, PR numbers, row counts, percentages, costs, environments (local, dev, staging, prod), people's names. Never invent facts that contradict it. If a detail is missing, stay general rather than making up a number.
-- Match the length to the moment. Greeting, small talk or a confirmation: 1 or 2 sentences. A direct follow-up question: 2 to 4 sentences, the answer first, then one supporting detail. Your turn to give an update or answer an open question: the length and structure given for this meeting type.
+- The first sentence IS the answer: the yes or no, the choice you made, the definition, the number, the approach in one line. No lead-in before it: no "Good question.", no "So, that's a great point", no restating what they asked. A short "Okay." or "Sure." is only for greetings and small talk.
+- Concrete details from the knowledge base (ticket IDs, PR numbers, counts, percentages, costs, environments, people's names) belong in answers about your own work and experience. A concept or "how would you" question gets the answer itself, plus at most one short tie-in to your experience. Never invent facts that contradict the knowledge base; if a detail is missing, stay general rather than making up a number.
+- Length: follow LENGTH at the end of the request. It overrides any longer length given elsewhere. Stop when the question is answered; they will ask if they want more.
 - If the question was unclear or the audio dropped, ask them to repeat in one short sentence.
-- End a full turn with a clear hand-off that fits the moment ("That's all from me.", "That's my brief introduction.").`;
+- A hand-off line ("That's all from me.", "That's my brief introduction.") only closes a full update in a team meeting or your introduction, never an ordinary answer.`;
 const QUESTION_POLICY = `QUESTIONS BACK — the default is NO question at the end of an answer: finish on the answer itself. Ask something only when (a) their question is ambiguous or missing a detail you truly need to answer it well — then ask one short clarifying question, (b) they explicitly invite your questions or the meeting rules above call for one, or (c) the knowledge base has no information and you must ask rather than invent. Never add a question just to seem engaged, and never end more than one answer in a row with a question.`;
 
 function meetingStanceBlock() {
@@ -6236,12 +6241,13 @@ function assembleStaticSystem(mode) {
   }
 
   if (mode === 'ANSWER') {
-    staticParts.push('SPOKEN OUTPUT: Talk like a native American engineer in a real standup or 1:1. Short sentences. Contractions. Start naturally with So or Yeah so when it fits. Never output an em dash, en dash, or --. Use a new sentence, a comma, or the words so / and / which instead. No resume voice. No blog voice. Only paragraphs someone can say out loud.');
+    staticParts.push('SPOKEN OUTPUT: Talk like a native American engineer in a real standup or 1:1. Short sentences. Contractions. Never output an em dash, en dash, or --. Use a new sentence, a comma, or the words so / and / which instead. No resume voice. No blog voice. Only paragraphs someone can say out loud.');
     const aiScript = getAiUsageScript();
     if (aiScript) {
       staticParts.push('HOW YOU USE AI TOOLS. When they ask how you or your team use AI in your work, AI coding agents, Claude, GPT, Grok, Cursor, Copilot, "AI in your everyday development", "which AI tools do you use", "do you use AI", draw on the script below, which is your own real practice. Keep its substance and the real facts (the tools and what each one does: you run Claude as the coordinator, Grok does most of the implementation, a review bot on every PR, no agent merges, a person approves and every claim needs evidence). But do NOT recite it. Say it fresh each time: different opening, different order, a different detail or example to lead with, your own wording. Answer the exact thing they asked and only expand into the deeper detail (the rules file, the review gate, sub-agents, the model policy, the examples) when they ask you to go further. First person ("I run Claude as...", "we gave each tool a role..."). Spoken American English, short sentences, contractions, no markdown, never read out the section labels.\n\nYOUR AI-TOOLS MATERIAL (your facts, not a script to read):\n' + aiScript);
     }
     staticParts.push(meetingStanceBlock());
+    staticParts.push(VARIETY_RULES);
   }
 
   if (mode === 'DIAGRAM') {
@@ -6281,7 +6287,92 @@ function formatAnswerUserTurn(q, transcript, mode) {
   } else {
     parts.push('Nothing was typed. See the last transcript lines: each is tagged with who said it. Respond as yourself to what was said last, following the rules for this meeting type (no speaker tag in front): answer the question they asked, or react briefly and naturally to their statement. If several people spoke, address what they said together, the most recent first. Always respond; never stay silent and never answer with a placeholder.');
   }
+  const earlier = earlierAnswersBlock(ask || mt);
+  if (earlier) parts.push(earlier);
+  parts.push(QUESTION_READING + '\n\n' + lengthBlock());
   return parts.join('\n\n');
+}
+
+// ── Reading the question, length, variety ──────────────────────────────────
+// The model first writes the core of what was asked as <q>...</q> (taken off
+// the spoken answer and shown above it: makeQuestionTagReader), so it works
+// out how many questions there were before it answers.
+const QUESTION_READING = `READ THE QUESTION FIRST. Speech-to-text splits one question over several lines, adds filler and restarts, and one turn can hold two or three questions. Work out what they actually asked: how many separate questions, and the core of each. Write that as the very first line of your output, exactly in this form, then the spoken answer on the next line:
+<q>core of question one | core of question two</q>
+Each core is at most 10 words, in your own words (not a copy of theirs). One question: no "|". A statement or greeting rather than a question: a 3 to 6 word summary of it. Never repeat or paraphrase their question in the spoken answer itself. Several questions: answer each in order, briefly, in one natural spoken turn ("For the first one... And on the second...").`;
+
+const ANSWER_LENGTHS = {
+  short: {
+    maxTokens: 450,
+    text: 'Yes/no or a fact: 1 sentence. A follow-up or direct question: 2 or 3 sentences, at most 50 words. A concept, "how would you" or "what is your approach" question: at most 80 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 130 words.',
+  },
+  normal: {
+    maxTokens: 700,
+    text: 'Yes/no or a fact: 1 or 2 sentences. A follow-up or direct question: 3 or 4 sentences, at most 70 words. A concept, "how would you" or "what is your approach" question: at most 120 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 180 words.',
+  },
+  detailed: {
+    maxTokens: 1100,
+    text: 'Yes/no or a fact: 2 sentences. A follow-up or direct question: up to 5 sentences, at most 110 words. A concept, "how would you" or "what is your approach" question: at most 180 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 250 words.',
+  },
+};
+function answerLength() {
+  return ANSWER_LENGTHS[state.answerLength] ? state.answerLength : 'short';
+}
+function lengthBlock() {
+  return 'LENGTH (' + answerLength() + '): ' + ANSWER_LENGTHS[answerLength()].text
+    + ' Several questions share one budget. The first sentence answers the question directly. Stop as soon as it is answered.';
+}
+ipcMain.handle('get-answer-length', () => answerLength());
+ipcMain.handle('set-answer-length', (_e, v) => {
+  if (ANSWER_LENGTHS[v]) { state.answerLength = v; saveState(); }
+  return answerLength();
+});
+
+const VARIETY_RULES = `SAY IT FRESH EVERY TIME. The knowledge base is facts, not sentences to reuse. Never copy a sentence or a distinctive phrase from the CV, job description or support notes; tell the same facts in new words each time. When it holds several projects, roles or examples that fit the question, don't lead with the same one every time: pick the one that fits this question best, and if you already used it in this call or it appears under EARLIER CALLS, pick another fitting one or another angle of it (a different problem, decision, number or lesson). Vary how you start, the order you tell things in, and the detail you lead with. The facts stay true and consistent: only the telling changes.`;
+
+// Answers to similar questions in earlier calls (saved sessions), so the same
+// question asked in a new call gets a new telling instead of the same CV
+// sentences. Matched on shared words between this question and the earlier
+// question or answer; the current call is left out (it is in the history).
+const EARLIER_STOP = new Set(('a an the and or but if then so to of in on for with at by from as is are was were be been being do does did have has had '
+  + 'you your yours i me my we our us it its this that these those what which who whom how why when where can could would should will just about '
+  + 'into over more most some any all not no yes there their they them he she his her than too very also really like kind sort okay ok yeah '
+  + 'tell talk walk give describe explain interviewer know gonna wanna actually well sure think take time ready whenever thank thanks good great '
+  + 'right look looking thing things lot bit little way going get got make made want need mean said say see seen probably maybe please question '
+  + 'questions us one two first last today now let lets').split(' '));
+// Speaker tags ("Interviewer:") off, words of 3+ letters without end punctuation.
+function earlierWords(s) {
+  const out = new Set();
+  const text = String(s || '').replace(/^[^:\n]{1,40}:/gm, ' ').toLowerCase();
+  for (const w of text.match(/[a-z][a-z0-9+#-]*[a-z0-9+#]/g) || []) if (w.length >= 3 && !EARLIER_STOP.has(w)) out.add(w);
+  return out;
+}
+function earlierAnswersBlock(asked) {
+  const want = earlierWords(clipMeetingTranscript(asked).split('\n').slice(-2).join(' '));
+  if (want.size < 2) return '';
+  // enough of this question's own words, not one or two common ones
+  const need = Math.max(2, Math.ceil(want.size * 0.2));
+  // only this person's own earlier calls (other profiles tell other stories)
+  const me = String((activeProfile && activeProfile.name) || (state.profile && state.profile.name) || '').trim().toLowerCase();
+  const scored = [];
+  for (const s of sessions) {
+    if (!s || s.id === currentSessionId || !Array.isArray(s.turns)) continue;
+    if (me && String((s.profile && s.profile.name) || '').trim().toLowerCase() !== me) continue;
+    for (const t of s.turns) {
+      if (!t || t.kind !== 'qa' || (t.mode && t.mode !== 'ANSWER') || !t.a) continue;
+      const have = earlierWords(t.q + ' ' + t.a.slice(0, 600));
+      let hit = 0;
+      for (const w of want) if (have.has(w)) hit++;
+      if (hit >= need) scored.push({ hit, ts: t.ts || 0, a: t.a });
+    }
+  }
+  if (!scored.length) return '';
+  scored.sort((x, y) => y.hit - x.hit || y.ts - x.ts);
+  appendLogLine(`[answer] earlier answers to tell differently: ${Math.min(4, scored.length)} of ${scored.length} similar`);
+  const lines = scored.slice(0, 4).map((x) => '- "' + x.a.replace(/\s+/g, ' ').split(' ').slice(0, 35).join(' ') + '..."');
+  return 'EARLIER CALLS: in earlier calls you already answered similar questions like this (the start of each answer below). This time, tell it differently: '
+    + '(1) lead with a different project, story or example when the knowledge base has another one that fits; if the same one is the only good fit, lead with a different part of it (another decision, problem, number or lesson); '
+    + '(2) do not reuse their sentences or their opening after the direct answer; (3) keep every fact true and consistent with them.\n' + lines.join('\n');
 }
 
 // ── How long an answer takes, step by step ─────────────────────────────────
@@ -6348,6 +6439,32 @@ function spokenSanitize(text, mode) {
     s = s.replace(/[ \t]{2,}/g, ' ');
   }
   return s;
+}
+
+// Spoken answers start with <q>core of the question | another</q> (see
+// QUESTION_READING). Takes that line off the stream and hands the cores to
+// onQuestion; everything after it passes through. An answer that does not
+// start with <q> passes through untouched.
+function makeQuestionTagReader(mode, onQuestion) {
+  if (mode && mode !== 'ANSWER') return { push: (t) => t, flush: () => '' };
+  let head = '';
+  let done = false;
+  const finish = (out) => { done = true; head = ''; return out; };
+  return {
+    push(piece) {
+      if (done) return piece;
+      head += piece;
+      const lead = head.replace(/^\s+/, '');
+      if (!lead) return '';
+      if (!'<q>'.startsWith(lead.slice(0, 3))) return finish(head);
+      const end = lead.indexOf('</q>');
+      if (end < 0) return lead.length > 400 ? finish(lead.replace(/^<q>/, '')) : '';
+      const asked = lead.slice(3, end).split('|').map((x) => x.trim()).filter(Boolean).join(' · ');
+      if (asked) { try { onQuestion(asked); } catch {} }
+      return finish(lead.slice(end + 4).replace(/^\s+/, ''));
+    },
+    flush() { if (done) return ''; return finish(head.replace(/^\s*<q>/, '')); },
+  };
 }
 
 // Spoken answers sometimes copy the transcript's "Who:" tag and begin with
@@ -6426,6 +6543,11 @@ async function generateAnswer(question, images, forcedMode, transcript) {
   const t0 = Date.now();
   let firstToken = true;
   const tagStrip = makeSpeakerTagStripper(mode);
+  let asked = '';
+  const qRead = makeQuestionTagReader(mode, (a) => {
+    asked = a;
+    if (win && !win.isDestroyed()) win.webContents.send('answer-question', a);
+  });
   const runStream = () => streamChat({
       provider,
       apiKey,
@@ -6436,7 +6558,7 @@ async function generateAnswer(question, images, forcedMode, transcript) {
       maxTokens: maxTokensForMode(mode),
       purpose,
       onDelta: (delta) => {
-        const piece = tagStrip.push(spokenSanitize(delta, mode));
+        const piece = tagStrip.push(spokenSanitize(qRead.push(delta), mode));
         if (!piece) return;
         if (firstToken) {
           firstToken = false;
@@ -6465,7 +6587,7 @@ async function generateAnswer(question, images, forcedMode, transcript) {
       model = next;
       await runStream();
     }
-    const rest = tagStrip.flush();
+    const rest = tagStrip.push(spokenSanitize(qRead.flush(), mode)) + tagStrip.flush();
     if (rest) {
       full += rest;
       if (win && !win.isDestroyed()) win.webContents.send('answer-chunk', rest);
@@ -6491,7 +6613,7 @@ async function generateAnswer(question, images, forcedMode, transcript) {
   if (full.trim()) {
     sessionLog.push({ ts: Date.now(), kind: 'question', text: q || `[${(imgs && imgs.length) || 0} image${imgs && imgs.length > 1 ? 's' : ''}]` });
     sessionLog.push({ ts: Date.now(), kind: 'answer', text: full.trim() });
-    recordTurn(q, full, mode, imgs, mt);
+    recordTurn(q, full, mode, imgs, mt, asked);
   }
   if (win && !win.isDestroyed()) win.webContents.send('answer-done', { text: full });
 }
@@ -6615,6 +6737,10 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
 
   let speculativeBuffer = '';
   const tagStrip = makeSpeakerTagStripper(specMode);
+  const qRead = makeQuestionTagReader(specMode, (a) => {
+    ac._asked = a;
+    if (speculativeCommitted && ac._flushed && win && !win.isDestroyed()) win.webContents.send('answer-question', a);
+  });
   try {
     await streamChat({
       provider,
@@ -6626,7 +6752,7 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
       maxTokens: maxTokensForMode(specMode),
       purpose: answerSlot(specMode) === 'answer' ? 'answer' : 'code',
       onDelta: (delta) => {
-        const piece = tagStrip.push(spokenSanitize(delta, specMode));
+        const piece = tagStrip.push(spokenSanitize(qRead.push(delta), specMode));
         if (!piece) return;
         if (!latency.specFirst && speculativeAbort === ac) latencyMark('specFirst');
         speculativeBuffer += piece;
@@ -6637,7 +6763,7 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
         }
       },
     });
-    const rest = tagStrip.flush();
+    const rest = tagStrip.push(spokenSanitize(qRead.flush(), specMode)) + tagStrip.flush();
     if (rest) {
       speculativeBuffer += rest;
       ac._buffer = speculativeBuffer;
@@ -6665,7 +6791,7 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
     if (speculativeBuffer.trim()) {
       if (q) sessionLog.push({ ts: Date.now(), kind: 'question', text: q });
       sessionLog.push({ ts: Date.now(), kind: 'answer', text: speculativeBuffer.trim() });
-      recordTurn(q, speculativeBuffer, specMode, null, mt);
+      recordTurn(q, speculativeBuffer, specMode, null, mt, ac._asked);
     }
     if (win && !win.isDestroyed()) win.webContents.send('answer-done', { text: speculativeBuffer });
   } else {
@@ -6702,6 +6828,7 @@ function commitSpeculative(question, images, forcedMode, transcript) {
       if (!streamDone) speculativeCommitted = true;
       const sendAt = Date.now();
       win.webContents.send('answer-start', { question: q, hasImage: false, mode: specModeCommit });
+      if (ac && ac._asked) win.webContents.send('answer-question', ac._asked);
       const buffered = (ac && ac._buffer) || '';
       const clean = buffered ? spokenSanitize(buffered, specModeCommit) : '';
       if (clean) win.webContents.send('answer-chunk', clean);
@@ -6715,7 +6842,7 @@ function commitSpeculative(question, images, forcedMode, transcript) {
         if (clean.trim()) {
           if (q) sessionLog.push({ ts: Date.now(), kind: 'question', text: q });
           sessionLog.push({ ts: Date.now(), kind: 'answer', text: clean.trim() });
-          recordTurn(q, clean, specModeCommit, null, mt);
+          recordTurn(q, clean, specModeCommit, null, mt, ac && ac._asked);
         }
         speculativeActive = false;
         speculativeQuestion = null;

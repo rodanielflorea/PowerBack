@@ -2210,6 +2210,22 @@ if (winWidthEl && winHeightEl && window.api.getWindowSize) {
   if (resetEl) resetEl.addEventListener("click", () => window.api.setWindowSize(null, null)
     .then(() => window.api.getWindowSize()).then(showWindowSize).catch(() => {}));
 }
+const answerLengthSegEl = document.getElementById("answerLengthSeg");
+function showAnswerLength(v) {
+  if (!answerLengthSegEl) return;
+  answerLengthSegEl.querySelectorAll("button[data-length]").forEach((b) => {
+    const on = b.dataset.length === v;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", on ? "true" : "false");
+  });
+}
+if (answerLengthSegEl && window.api.getAnswerLength) {
+  window.api.getAnswerLength().then(showAnswerLength).catch(() => {});
+  answerLengthSegEl.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-length]");
+    if (b) window.api.setAnswerLength(b.dataset.length).then(showAnswerLength).catch(() => {});
+  });
+}
 const themeSegEl = document.getElementById("themeSeg");
 function syncThemeSeg() {
   if (!themeSegEl || !window.aceTheme) return;
@@ -4018,6 +4034,17 @@ window.api.onAnswerStart((data) => {
   const imgs = pendingBubbleImages.slice();
   pendingBubbleImages = [];
   currentAnswerEl = addAnswerTurn(question, imgs, answerMode);
+});
+// What the model took the question(s) to be, shown small above its answer.
+if (window.api.onAnswerQuestion) window.api.onAnswerQuestion((asked) => {
+  if (!currentAnswerEl || !asked) return;
+  let el = currentAnswerEl.querySelector(":scope > .answer-asked");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "answer-asked";
+    currentAnswerEl.insertBefore(el, currentAnswerEl._streamEl || currentAnswerEl.firstChild);
+  }
+  el.textContent = "Q: " + String(asked);
 });
 window.api.onAnswerChunk((delta) => {
   if (!currentAnswerEl) currentAnswerEl = addAnswerTurn("", null, 'ANSWER');
@@ -7668,7 +7695,7 @@ const JOIN_REASONS = {
   "bad-password": "Wrong support password.",
   reset: "This password was reset. Contact admin.",
   locked: "Enter the support password first.",
-  "no-password": "No support password is set for this computer on ace2me.com. Contact admin.",
+  "no-password": "No support password is set on ace2me.com yet. Ask the admin to set it (one password for everyone).",
   "too-many-tries": "Too many wrong passwords. Wait 10 minutes and try again.",
   "no-session": "That session has ended.",
   pending: "This computer is not approved on ace2me.com.",
