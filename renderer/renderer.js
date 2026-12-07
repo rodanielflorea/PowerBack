@@ -5145,6 +5145,17 @@ const RTC_CONFIG = {
 if (window.api.getIceServers)
   window.api.getIceServers().then((list) => { if (Array.isArray(list) && list.length) RTC_CONFIG.iceServers = list; }).catch(() => {});
 
+// A TURN server relays the connection when the two networks block a direct
+// one (a VPN, a mobile carrier, a company network). It is set on ace2me.com.
+function rtcHasRelay() {
+  return (RTC_CONFIG.iceServers || []).some((sv) => [].concat((sv && sv.urls) || []).some((u) => /^turns?:/i.test(String(u))));
+}
+function noConnectionText() {
+  return rtcHasRelay()
+    ? "Could not connect to the speaker's computer, not even through the relay server. Check that the relay (TURN) server set on ace2me.com works, then try again."
+    : "Could not connect to the speaker's computer: one of the two networks (a VPN, a mobile or company network) blocks a direct connection. This needs a relay (TURN) server: add one on ace2me.com (admin → Ace app → ICE servers), then try again.";
+}
+
 function describeCandidate(c) {
   const m = (c || "").match(
     /candidate:\S+\s+\d+\s+(\S+)\s+\d+\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/,
@@ -5693,6 +5704,7 @@ function _createSupporterPeer(localStream, initiator) {
     window.api.sendSignaling({ type: "signal", payload: sig, gen, caps: ["rtc-swap"] });
   });
   supporterPeer.on("connect", () => {
+    me._wasConnected = true;
     log(`Supporter: P2P connected${initiator ? " (this side made the offer)" : ""}`, "info");
     logSelectedPair(me, "Supporter");
   });
@@ -5734,7 +5746,13 @@ function _createSupporterPeer(localStream, initiator) {
     if (supporterPeer !== me) return; // replaced by a new try: keep its state
     supporterPeer = null;
     stopLevelMeter();
-    clearScreenView("The speaker left.");
+    if (me._wasConnected) { clearScreenView("The speaker left."); return; }
+    // Never connected: the screen area would otherwise stay dark, which looks
+    // like a capture problem on the speaker's computer.
+    const why = noConnectionText();
+    log("Supporter: no connection to the speaker (" + (rtcHasRelay() ? "a relay server is set" : "no relay server is set") + ")", "err");
+    clearScreenView(why);
+    toast(why, "err");
   });
 
   remoteAudioEl.onplaying = () => log("Supporter: <audio> is playing", "info");
