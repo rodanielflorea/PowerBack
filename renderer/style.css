@@ -3355,3 +3355,6 @@ body:not(.meeting-hiring) .hiring-block { display: none !important; }
   pointer-events: none; /* clicks fall through to the app */
 }
 #uploadModal.link-card .modal-card { pointer-events: auto; box-shadow: var(--shadow-lg); }
+
+/* The question as the model read it, above a spoken answer. */
+.answer-asked { font-size: 11.5px; color: var(--text-2); margin: 0 0 6px; line-height: 1.35; }

@@ -2210,6 +2210,22 @@ if (winWidthEl && winHeightEl && window.api.getWindowSize) {
   if (resetEl) resetEl.addEventListener("click", () => window.api.setWindowSize(null, null)
     .then(() => window.api.getWindowSize()).then(showWindowSize).catch(() => {}));
 }
+const answerLengthSegEl = document.getElementById("answerLengthSeg");
+function showAnswerLength(v) {
+  if (!answerLengthSegEl) return;
+  answerLengthSegEl.querySelectorAll("button[data-length]").forEach((b) => {
+    const on = b.dataset.length === v;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", on ? "true" : "false");
+  });
+}
+if (answerLengthSegEl && window.api.getAnswerLength) {
+  window.api.getAnswerLength().then(showAnswerLength).catch(() => {});
+  answerLengthSegEl.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-length]");
+    if (b) window.api.setAnswerLength(b.dataset.length).then(showAnswerLength).catch(() => {});
+  });
+}
 const themeSegEl = document.getElementById("themeSeg");
 function syncThemeSeg() {
   if (!themeSegEl || !window.aceTheme) return;
@@ -4019,6 +4035,17 @@ window.api.onAnswerStart((data) => {
   pendingBubbleImages = [];
   currentAnswerEl = addAnswerTurn(question, imgs, answerMode);
 });
+// What the model took the question(s) to be, shown small above its answer.
+if (window.api.onAnswerQuestion) window.api.onAnswerQuestion((asked) => {
+  if (!currentAnswerEl || !asked) return;
+  let el = currentAnswerEl.querySelector(":scope > .answer-asked");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "answer-asked";
+    currentAnswerEl.insertBefore(el, currentAnswerEl._streamEl || currentAnswerEl.firstChild);
+  }
+  el.textContent = "Q: " + String(asked);
+});
 window.api.onAnswerChunk((delta) => {
   if (!currentAnswerEl) currentAnswerEl = addAnswerTurn("", null, 'ANSWER');
   // Stream into the child div so the badge span is never destroyed by textContent=
@@ -5118,6 +5145,17 @@ const RTC_CONFIG = {
 if (window.api.getIceServers)
   window.api.getIceServers().then((list) => { if (Array.isArray(list) && list.length) RTC_CONFIG.iceServers = list; }).catch(() => {});
 
+// A TURN server relays the connection when the two networks block a direct
+// one (a VPN, a mobile carrier, a company network). It is set on ace2me.com.
+function rtcHasRelay() {
+  return (RTC_CONFIG.iceServers || []).some((sv) => [].concat((sv && sv.urls) || []).some((u) => /^turns?:/i.test(String(u))));
+}
+function noConnectionText() {
+  return rtcHasRelay()
+    ? "Could not connect to the speaker's computer, not even through the relay server. Check that the relay (TURN) server set on ace2me.com works, then try again."
+    : "Could not connect to the speaker's computer: one of the two networks (a VPN, a mobile or company network) blocks a direct connection. This needs a relay (TURN) server: add one on ace2me.com (admin → Ace app → ICE servers), then try again.";
+}
+
 function describeCandidate(c) {
   const m = (c || "").match(
     /candidate:\S+\s+\d+\s+(\S+)\s+\d+\s+(\S+)\s+(\d+)\s+typ\s+(\S+)/,
@@ -5666,6 +5704,7 @@ function _createSupporterPeer(localStream, initiator) {
     window.api.sendSignaling({ type: "signal", payload: sig, gen, caps: ["rtc-swap"] });
   });
   supporterPeer.on("connect", () => {
+    me._wasConnected = true;
     log(`Supporter: P2P connected${initiator ? " (this side made the offer)" : ""}`, "info");
     logSelectedPair(me, "Supporter");
   });
@@ -5707,7 +5746,13 @@ function _createSupporterPeer(localStream, initiator) {
     if (supporterPeer !== me) return; // replaced by a new try: keep its state
     supporterPeer = null;
     stopLevelMeter();
-    clearScreenView("The speaker left.");
+    if (me._wasConnected) { clearScreenView("The speaker left."); return; }
+    // Never connected: the screen area would otherwise stay dark, which looks
+    // like a capture problem on the speaker's computer.
+    const why = noConnectionText();
+    log("Supporter: no connection to the speaker (" + (rtcHasRelay() ? "a relay server is set" : "no relay server is set") + ")", "err");
+    clearScreenView(why);
+    toast(why, "err");
   });
 
   remoteAudioEl.onplaying = () => log("Supporter: <audio> is playing", "info");
@@ -7668,7 +7713,7 @@ const JOIN_REASONS = {
   "bad-password": "Wrong support password.",
   reset: "This password was reset. Contact admin.",
   locked: "Enter the support password first.",
-  "no-password": "No support password is set for this computer on ace2me.com. Contact admin.",
+  "no-password": "No support password is set on ace2me.com yet. Ask the admin to set it (one password for everyone).",
   "too-many-tries": "Too many wrong passwords. Wait 10 minutes and try again.",
   "no-session": "That session has ended.",
   pending: "This computer is not approved on ace2me.com.",
