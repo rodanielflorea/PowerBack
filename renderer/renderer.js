@@ -2210,6 +2210,19 @@ if (winWidthEl && winHeightEl && window.api.getWindowSize) {
   if (resetEl) resetEl.addEventListener("click", () => window.api.setWindowSize(null, null)
     .then(() => window.api.getWindowSize()).then(showWindowSize).catch(() => {}));
 }
+// Settings → Introduction style: rotate, or always one shape.
+const introStyleEl = document.getElementById("introStyle");
+if (introStyleEl && window.api.getIntroStyle) {
+  window.api.getIntroStyle().then((r) => {
+    for (const s of (r && r.shapes) || []) {
+      const o = document.createElement("option");
+      o.value = s.id; o.textContent = "Always: " + s.label;
+      introStyleEl.appendChild(o);
+    }
+    introStyleEl.value = (r && r.value) || "rotate";
+  }).catch(() => {});
+  introStyleEl.addEventListener("change", () => window.api.setIntroStyle(introStyleEl.value).catch(() => {}));
+}
 const answerLengthSegEl = document.getElementById("answerLengthSeg");
 function showAnswerLength(v) {
   if (!answerLengthSegEl) return;

@@ -224,6 +224,8 @@ contextBridge.exposeInMainWorld('api', {
   onAnswerChunk: (cb) => ipcRenderer.on('answer-chunk', (_e, v) => cb(v)),
   onAnswerQuestion: (cb) => ipcRenderer.on('answer-question', (_e, v) => cb(v)),
   getAnswerLength: () => ipcRenderer.invoke('get-answer-length'),
+  getIntroStyle: () => ipcRenderer.invoke('get-intro-style'),
+  setIntroStyle: (v) => ipcRenderer.invoke('set-intro-style', v),
   setAnswerLength: (v) => ipcRenderer.invoke('set-answer-length', v),
   onAnswerDone: (cb) => ipcRenderer.on('answer-done', (_e, v) => cb(v)),
   onAnswerError: (cb) => ipcRenderer.on('answer-error', (_e, v) => cb(v)),

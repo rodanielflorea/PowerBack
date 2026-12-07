@@ -212,6 +212,9 @@ const DEFAULT_STATE = {
   textScale: 1.1,
   // How long spoken answers are: 'short' | 'normal' | 'detailed'.
   answerLength: 'short',
+  // Introductions: 'rotate' (a different shape each time) or one shape's id.
+  introStyle: 'rotate',
+  introRecent: [], // the shapes of the last introductions, newest first
   transcription: {
     engine: 'deepgram',
     deepgramApiKey: '',
@@ -6134,7 +6137,7 @@ function whoAmILine() {
 const MEETING_GUIDANCE = {
   // ── Hiring interviews ──
   recruiter_screen: `TYPE: RECRUITER / HR SCREEN (also agency screens and intro calls). The usual flow: the recruiter introduces the company, asks you to introduce yourself, asks a few experience questions, then logistics (location, contract, availability, salary, remote), next steps, and "any questions for me?". The other person is usually not an engineer: plain everyday words, no jargon unless they use it first.
-- "Tell me about yourself": name, title, years of experience. Your stack by layer (frontend, backend, database, cloud and infra, CI/CD, testing). What you enjoy most. Your most recent role and one responsibility there (leading, mentoring, architecture). One line on why this role fits. Close with "That's my brief introduction."
+- "Tell me about yourself": follow INTRODUCTION in the request.
 - Achievement question: one project, what you built, and the impact with a number (time saved, percent faster, cost cut). If they ask whether it was measured, be honest: say it's an estimate and how you noticed it.
 - "Why us?": three reasons, in this order: the mission, the technical challenge, and how it matches your past work.
 - Logistics: short and direct. Location, work type, availability, notice period. Salary: give the profile salary only if there is one, otherwise ask what their budget range is.
@@ -6289,9 +6292,90 @@ function formatAnswerUserTurn(q, transcript, mode) {
   }
   const earlier = earlierAnswersBlock(ask || mt);
   if (earlier) parts.push(earlier);
+  const intro = introBlock(ask || mt);
+  if (intro) parts.push(intro);
   parts.push(QUESTION_READING + '\n\n' + lengthBlock());
   return parts.join('\n\n');
 }
+
+// ── Introductions ───────────────────────────────────────────────────────────
+// Owner, 2026-12-07: every introduction came out the same (role, skills, then
+// one employer after another, no summary at the end). An introduction now
+// gets one of several shapes, picked here (a model left to choose picks its
+// favourite every time), never the shape of the last two introductions.
+const INTRO_SHAPES = [
+  { id: 'theme', label: 'Theme first',
+    how: 'Open with the one thread that runs through your career, in a single plain sentence (the kind of problem you are the person for). Then two concrete pieces of proof from different points in your career. Then the summary.' },
+  { id: 'now', label: 'Now first',
+    how: 'Open with what you are building or owning right now and why it matters. Then how you got here, in one sentence (not job by job). Then what you want next and how this role fits it. Then the summary.' },
+  { id: 'result', label: 'Best result first',
+    how: 'Open with your strongest result, with its number from the knowledge base. Then what that result says about how you work. Then a short line of background (title, years, main stack). Then the summary.' },
+  { id: 'fit', label: 'Role fit',
+    how: 'Pick two or three things this role (the job description, or what they said about the role) needs most, and for each say in one sentence where you have done exactly that. Then the summary.' },
+  { id: 'story', label: 'Short story',
+    how: 'Tell it as a short arc: how you got into this work, one turning point that changed what you focus on, and where that has taken you now. Compressed, not company by company. Then the summary.' },
+  { id: 'strengths', label: 'Three strengths',
+    how: 'Name three strengths that matter for this role, each with a one-line real example from the knowledge base. Then the summary.' },
+];
+const INTRO_AUDIENCE = {
+  recruiter_screen: 'The listener is a recruiter, not an engineer: plain everyday words, fit and motivation over technology.',
+  technical_interview: 'The listener is an engineer: one system or decision in real depth beats a list of tools.',
+  live_coding: 'The listener is an engineer about to give you a task: keep it brief and technical.',
+  leader_round: 'The listener is a founder or CTO: ownership, decisions you took end to end, and business impact.',
+  ai_interview: 'An AI interviewer scores this: use the job description\'s own words for skills that match your experience.',
+};
+const INTRO_ASKED = new RegExp('\\b(' + [
+  'tell (me|us) (a )?(little )?(bit )?(more )?about (yourself|you\\b)',
+  'introduce yourself',
+  '(give|do|make|start with|have) (me |us )?(an? |your |some )?(brief |short |quick |little )?intro(duction)?\\b',
+  '(an|a|brief|quick|short|your) intro(duction)?\\b',
+  '(walk|take|run) (me|us) through your (background|career|experience|cv|resume|profile)',
+  'about your (background|career)',
+  'who you are\\b',
+].join('|') + ')', 'i');
+function introAsked(asked) {
+  const lines = String(asked || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' ');
+  return INTRO_ASKED.test(lines);
+}
+function pickIntroShape() {
+  const fixed = INTRO_SHAPES.find((x) => x.id === state.introStyle);
+  if (fixed) return fixed;
+  const recent = Array.isArray(state.introRecent) ? state.introRecent.slice(0, 2) : [];
+  const open = INTRO_SHAPES.filter((x) => !recent.includes(x.id));
+  return open[Math.floor(Math.random() * open.length)] || INTRO_SHAPES[0];
+}
+// The shape the last request was built with, for recordTurn (a hidden answer
+// that is thrown away never counts as used).
+let introShapeBuilt = '';
+function introBlock(asked) {
+  introShapeBuilt = '';
+  if (!introAsked(asked)) return '';
+  const shape = pickIntroShape();
+  introShapeBuilt = shape.id;
+  const { type } = getMeetingConfig();
+  return 'INTRODUCTION: they asked you to introduce yourself. This time use the shape "' + shape.label + '": ' + shape.how
+    + (INTRO_AUDIENCE[type] ? ' ' + INTRO_AUDIENCE[type] : '')
+    + ' Rules for every introduction: never walk through employers one by one in date order, and name at most two companies.'
+    + ' Title and years in one short clause, skills as one short phrase (not layer by layer).'
+    + ' Do not always open with your name and where you live: follow the shape\'s opening, and put name, title and place where they fit (or leave the place out).'
+    + ' End with ONE summary sentence that ties who you are to this role (for example "So in short, ..."), then a short hand-off if it fits.'
+    + ' Fresh wording: only the facts stay the same as in earlier introductions.';
+}
+function noteIntroShape(id) {
+  if (!id || !INTRO_SHAPES.some((x) => x.id === id)) return;
+  const prev = Array.isArray(state.introRecent) ? state.introRecent : [];
+  state.introRecent = [id, ...prev.filter((x) => x !== id)].slice(0, 4);
+  saveState();
+}
+ipcMain.handle('get-intro-style', () => ({
+  value: INTRO_SHAPES.some((x) => x.id === state.introStyle) ? state.introStyle : 'rotate',
+  shapes: INTRO_SHAPES.map((x) => ({ id: x.id, label: x.label })),
+}));
+ipcMain.handle('set-intro-style', (_e, v) => {
+  state.introStyle = INTRO_SHAPES.some((x) => x.id === v) ? v : 'rotate';
+  saveState();
+  return state.introStyle;
+});
 
 // ── Reading the question, length, variety ──────────────────────────────────
 // The model first writes the core of what was asked as <q>...</q> (taken off
@@ -6535,6 +6619,8 @@ async function generateAnswer(question, images, forcedMode, transcript) {
   if (win && !win.isDestroyed()) win.webContents.send('answer-start', { question: displayQ, hasImage: !!imgs, mode });
 
   const messages = await buildAnswerMessages(q, imgs, mode, mt);
+  const introShape = mode === 'ANSWER' ? introShapeBuilt : '';
+  if (introShape) appendLogLine(`[answer] introduction shape: ${introShape}`);
   const promptChars = messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
   const sysLen = (messages.find((m) => m.role === 'system') && messages.find((m) => m.role === 'system').content.length) || 0;
   appendLogLine(`[answer] provider=${provider.id} model=${model} mode=${mode} forced=${forcedMode || '-'} sysLen=${sysLen} promptChars=${promptChars} q="${q.slice(0, 80)}" sysMsgs=${messages.filter(m => m.role === 'system').length}`);
@@ -6614,6 +6700,7 @@ async function generateAnswer(question, images, forcedMode, transcript) {
     sessionLog.push({ ts: Date.now(), kind: 'question', text: q || `[${(imgs && imgs.length) || 0} image${imgs && imgs.length > 1 ? 's' : ''}]` });
     sessionLog.push({ ts: Date.now(), kind: 'answer', text: full.trim() });
     recordTurn(q, full, mode, imgs, mt, asked);
+    noteIntroShape(introShape);
   }
   if (win && !win.isDestroyed()) win.webContents.send('answer-done', { text: full });
 }
@@ -6732,6 +6819,7 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
   latency.specFirst = 0;
 
   const messages = await buildAnswerMessages(q, null, specMode, mt);
+  ac._introShape = specMode === 'ANSWER' ? introShapeBuilt : '';
   // Do NOT send answer-start yet — we buffer silently and only show the UI
   // when the user actually commits (or the text matches on submit).
 
@@ -6792,6 +6880,7 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
       if (q) sessionLog.push({ ts: Date.now(), kind: 'question', text: q });
       sessionLog.push({ ts: Date.now(), kind: 'answer', text: speculativeBuffer.trim() });
       recordTurn(q, speculativeBuffer, specMode, null, mt, ac._asked);
+      noteIntroShape(ac._introShape);
     }
     if (win && !win.isDestroyed()) win.webContents.send('answer-done', { text: speculativeBuffer });
   } else {
@@ -6843,6 +6932,7 @@ function commitSpeculative(question, images, forcedMode, transcript) {
           if (q) sessionLog.push({ ts: Date.now(), kind: 'question', text: q });
           sessionLog.push({ ts: Date.now(), kind: 'answer', text: clean.trim() });
           recordTurn(q, clean, specModeCommit, null, mt, ac && ac._asked);
+          noteIntroShape(ac && ac._introShape);
         }
         speculativeActive = false;
         speculativeQuestion = null;
