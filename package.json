@@ -178,11 +178,14 @@
     "afterSign": "scripts/mac-adhoc-sign.js",
     "asarUnpack": [
       "**/node_modules/officeparser/**",
-      "**/node_modules/pdfjs-dist/**"
+      "**/node_modules/pdfjs-dist/**",
+      "**/node_modules/koffi/**",
+      "**/node_modules/@koromix/**"
     ]
   },
   "dependencies": {
     "electron-updater": "^6.8.3",
+    "koffi": "^3.4.1",
     "officeparser": "^5.2.2",
     "simple-peer": "^9.11.1",
     "ws": "^8.20.0"

@@ -116,6 +116,18 @@ if (process.platform === 'linux' && process.env.ACE_OZONE) app.commandLine.appen
 const LINUX_CSS_OPACITY = process.platform === 'linux' && process.env.ACE_NO_TRANSPARENT !== '1';
 const LINUX_X11_SESSION = process.platform === 'linux' &&
   (process.env.ACE_OZONE === 'x11' || (!process.env.WAYLAND_DISPLAY && (process.env.XDG_SESSION_TYPE || 'x11') !== 'wayland'));
+// Owner, 2026-12-08: after Ace went "Not responding" it showed up in
+// screenshots. When a window stops answering, Windows puts a "ghost" copy of
+// it on screen (the one titled "Not Responding"); the copy is Windows' own
+// window, so it does not carry our hidden-from-capture setting. With ghosting
+// off for this process, a frozen Ace keeps its own, hidden window.
+let ghostingOff = 'not tried';
+if (process.platform === 'win32') {
+  try {
+    require('koffi').load('user32.dll').func('void __stdcall DisableProcessWindowsGhosting()')();
+    ghostingOff = 'ok';
+  } catch (e) { ghostingOff = 'failed: ' + e.message; }
+}
 // Keep the audio capture pipeline alive when the window is hidden (stealth) or
 // occluded by a fullscreen app — otherwise Chromium throttles the renderer and
 // the AudioWorklet feeding Deepgram stalls, so voice stops transcribing.
@@ -491,7 +503,7 @@ function migrateProfilesIfNeeded() {
     const p = state.profile || {};
     if (p.name || p.city || p.country || p.timezone) {
       const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      state.profiles.push({ id, label: p.name || 'Default', name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '' });
+      state.profiles.push({ id, label: p.name || 'Default', name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '', terms: p.terms || '' });
       state.activeProfileId = id;
     }
   }
@@ -728,6 +740,7 @@ function createWindow() {
   win.on('unresponsive', () => clickTraceLog('PAGE FROZEN: the main page stopped responding (unresponsive)'));
   win.on('responsive', () => { clickTraceLog('the main page responds again'); afterFreeze(); });
   startFreezeWatch();
+  startStealthKeeper();
   win.webContents.on('render-process-gone', (_e, d) => clickTraceLog(`PAGE CRASHED: render process gone (${(d && d.reason) || '?'}, exit ${d && d.exitCode})`));
   if (!app.listenerCount('child-process-gone')) {
     app.on('child-process-gone', (_e, d) => clickTraceLog(`child process gone: ${(d && d.type) || '?'} (${(d && d.reason) || '?'}, exit ${d && d.exitCode})`));
@@ -1113,7 +1126,24 @@ ipcMain.handle('type-through-clipboard', () => {
 // window could take focus away from the meeting app (Windows dropped the
 // no-activate style) and its mouse presses could be lost. Put both right.
 let freezeWatchTimer = null;
+// Hidden-from-capture is set again on every window of Ace: after a freeze,
+// and every few seconds in case Windows or a style change dropped it. Setting
+// it when it is already set changes nothing on screen.
+function reassertStealth() {
+  if (!state.stealth) return;
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (w.isDestroyed()) continue;
+    try { w.setContentProtection(true); } catch {}
+  }
+}
+let stealthKeepTimer = null;
+function startStealthKeeper() {
+  if (stealthKeepTimer || process.platform === 'linux') return;
+  appendLogLine('[stealth] ghost windows for a frozen Ace: ' + (process.platform === 'win32' ? 'off (' + ghostingOff + ')' : 'not a Windows thing'));
+  stealthKeepTimer = setInterval(reassertStealth, 3000);
+}
 function afterFreeze() {
+  reassertStealth();
   if (process.platform !== 'win32') return;
   if (noActivate()) {
     for (const w of [win, stickyWin, infoWin, ...liveNotes()]) {
@@ -3644,6 +3674,9 @@ function openLicenseWindow(first) {
     },
   });
   licenseWin.setMenuBarVisibility(false);
+  // Shown on every start before the settings are read: hidden from capture
+  // like the main window is by default.
+  try { licenseWin.setContentProtection(true); } catch {}
   licenseWin.loadFile(path.join(__dirname, 'renderer', 'license.html'));
   const showLicense = () => { if (licenseWin && !licenseWin.isDestroyed() && !licenseWin.isVisible()) licenseWin.show(); };
   licenseWin.once('ready-to-show', showLicense);
@@ -5351,7 +5384,8 @@ function recordTurn(user, assistant, mode, images, heard, asked) {
   const u = String(user || '').trim() || String(asked || '').trim();
   if (!a) return;
   const h = clipMeetingTranscript(heard);
-  convoHistory.push({ user: u || (h ? 'They said:\n' + h : ''), assistant: a, mode: mode || 'ANSWER' });
+  // heard: the transcript lines this answer answered (see splitHeard).
+  convoHistory.push({ user: u || (h ? 'They said:\n' + h : ''), assistant: a, mode: mode || 'ANSWER', heard: h });
   // A project report given: from now on "what changed" counts from here.
   if (mode === 'PROJECT') vscodeBridge.markReported();
 
@@ -5530,7 +5564,7 @@ ipcMain.handle('session-new', (_e, meta) => {
     : null;
   const s = {
     id: genSessionId(), name: '', createdAt: Date.now(), updatedAt: Date.now(), turns: [],
-    profile: { name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '' },
+    profile: { name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '', terms: String(p.terms || '').slice(0, 1500) },
     salary: sal,
     knowledge: snapshotKnowledge(), // freeze the materials attached for this session
   };
@@ -5553,7 +5587,7 @@ ipcMain.handle('get-default-profile', () => ({ ...(state.profile || {}) }));
 function genProfileId() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function cleanProfile(p) {
   p = p || {};
-  return { name: String(p.name || '').trim(), city: String(p.city || '').trim(), country: String(p.country || '').trim(), timezone: String(p.timezone || '').trim() };
+  return { name: String(p.name || '').trim(), city: String(p.city || '').trim(), country: String(p.country || '').trim(), timezone: String(p.timezone || '').trim(), terms: String(p.terms || '').trim().slice(0, 1500) };
 }
 ipcMain.handle('profiles-list', () => ({
   profiles: (state.profiles || []).map(p => ({ ...p })),
@@ -5622,7 +5656,7 @@ ipcMain.handle('session-resume', (_e, { id, profile, salary } = {}) => {
   const s = sessions.find(x => x.id === id);
   if (!s) return null;
   const p = profile || s.profile || {};
-  s.profile = { name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '' };
+  s.profile = { name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '', terms: String(p.terms || '').slice(0, 1500) };
   s.salary = salary && Number(salary.amount) > 0
     ? { amount: Number(salary.amount), currency: String(salary.currency || 'USD'), period: String(salary.period || 'month') }
     : (s.salary || null);
@@ -5742,6 +5776,10 @@ function buildKnowledgeContext(mode) {
   if (loc) profileParts.push(`Location: ${loc}`);
   // Timezone only — a live clock here would bust prompt-cache on every minute.
   if (p.timezone) profileParts.push(`Timezone: ${p.timezone}`);
+  // Owner, 2026-12-09: asked about the notice period or working as a B2B
+  // contractor, the answer was a guess ("one month", "no company yet"). The
+  // person's own terms are written in the profile and given here as facts.
+  if (p.terms) profileParts.push('Work terms (your own facts; when they ask about any of these, answer with exactly this): ' + String(p.terms).replace(/\s*\n\s*/g, ' / '));
   if (activeSalary && activeSalary.amount) {
     const per = { month: 'per month', annual: 'per year', hourly: 'per hour' }[activeSalary.period] || activeSalary.period;
     profileParts.push(`Salary expectation: ${activeSalary.amount} ${activeSalary.currency} ${per} (state it plainly if asked; open to discussion)`);
@@ -6140,7 +6178,7 @@ const MEETING_GUIDANCE = {
 - "Tell me about yourself": follow INTRODUCTION in the request.
 - Achievement question: one project, what you built, and the impact with a number (time saved, percent faster, cost cut). If they ask whether it was measured, be honest: say it's an estimate and how you noticed it.
 - "Why us?": three reasons, in this order: the mission, the technical challenge, and how it matches your past work.
-- Logistics: short and direct. Location, work type, availability, notice period. Salary: give the profile salary only if there is one, otherwise ask what their budget range is.
+- Logistics: short and direct. Location, work type, availability, notice period: see LOGISTICS FACTS below. Salary: give the profile salary only if there is one, otherwise ask what their budget range is.
 - When they talk about the company: react briefly and positively, and mention one specific thing they said.
 - When they invite your questions: ask one or two of these: team structure and size, the daily or weekly routine, the next stages of the process, the length of the engagement (for contract roles).`,
 
@@ -6201,15 +6239,22 @@ const ANSWER_SOURCES = `HOW TO BUILD THE ANSWER — use three sources, in this o
 1. What they just asked or said (the last transcript lines), including what they are really checking.
 2. Your own earlier answers in this call (the conversation above). Stay consistent with them: same projects, numbers, names, dates and opinions. Don't retell a story you already told; refer back to it in a few words ("like the migration I mentioned") or pick another example. If they follow up on something you said, continue from it.
 3. The knowledge base: CV, job description, support notes, earlier meeting records. Pick the facts that answer this question, and where it's natural, link them to what the job description asks for.
-Your personal history (employers, projects, numbers, years, tools you used at work) comes only from the knowledge base or from what you already said in this call. General questions don't need the knowledge base: a concept, how a tool works, how you'd design, debug or test something, best practices, and simple small talk or logistics. Answer those directly from solid engineering knowledge, correct and confident, and tie in your own experience when the knowledge base has a fitting example.`;
+Your personal history (employers, projects, numbers, years, tools you used at work) comes only from the knowledge base or from what you already said in this call.
+- Tools: say you used, built, ran or set up a tool only when the knowledge base shows you using it. Not there: explain how it works or how you'd do it, then bridge to the closest tool you really used ("we did that with ..."). "X style" or "X-like" does not make an unlisted tool yours.
+- Years: give only the year counts the knowledge base gives, for what it gives them for (ten years in software is not ten years of one cloud or tool).
+- Tense: a job with an end date is over. Talk about it in the past tense, and say "right now", "currently" or "at the moment" only about a job the knowledge base shows as current (no end date, or "Present"). General questions don't need the knowledge base: a concept, how a tool works, how you'd design, debug or test something, best practices, and simple small talk or logistics. Answer those directly from solid engineering knowledge, correct and confident, and tie in your own experience when the knowledge base has a fitting example.`;
 const TURN_RULES = `TURN RULES:
 - Output only the words you say out loud. Never start with your own name or a speaker tag like "Name:"; the transcript tags are for reading, not for your answer.
 - The first sentence IS the answer: the yes or no, the choice you made, the definition, the number, the approach in one line. No lead-in before it: no "Good question.", no "So, that's a great point", no restating what they asked. A short "Okay." or "Sure." is only for greetings and small talk.
 - Concrete details from the knowledge base (ticket IDs, PR numbers, counts, percentages, costs, environments, people's names) belong in answers about your own work and experience. A concept or "how would you" question gets the answer itself, plus at most one short tie-in to your experience. Never invent facts that contradict the knowledge base; if a detail is missing, stay general rather than making up a number.
 - Length: follow LENGTH at the end of the request. It overrides any longer length given elsewhere. Stop when the question is answered; they will ask if they want more.
+- A tool, cloud service or situation the knowledge base does not show you using is a gap. Never present it as yours: not "I've used X", not "I set up X", not "mostly X and Y" as your stack, not "X style". Say it plainly in one short clause the first time it comes up ("I haven't run Terraform at work, but here's how I'd set it up: ..."), then give the knowledge and the closest thing you really did. That one clause is honest, not a weakness. Never repeat it for the same topic later in this call, at most one gap per answer, and no question back after it.
+- LOGISTICS FACTS (notice period, start date, contract type such as B2B or employment, your own company or tax registration, work permit, working hours): these are facts about your own life, so you know them. Answer from "Work terms" in your profile or from the support notes, exactly as written. Not written anywhere: never make up a specific (no "one month", no "two weeks", no "I don't have a company yet"), and do not ask them a question back. Never say or hint that it is not written, not set, not on file or not in your profile or work terms, and never say you can't confirm or are unsure about your own situation: to them you are a person who simply knows. Say only the part that is safe, positively, in one or two sentences, and stop. Notice period or start date: "I can start soon after an offer, and I'll give you the exact date at that stage." Contract type or own company: "Yes, B2B works for me. I invoice as an independent contractor, so the contract side is simple." Nothing more than that.
+- Never talk about your CV, résumé, support notes, materials or knowledge base ("the support notes say..." is forbidden): what is written there is your own experience, so say it as "I ...", and don't comment on your own answer (no "I should be careful here", "I won't oversell it", "I can't back that up", "so I can't claim it").
+- Never talk about missing details out loud: no "I don't have a specific incident to quote", no "I don't have exact figures". Asked for a time when something happened (a failure, an incident, a hard bug): tell it as a real story from a system you owned in the knowledge base, concrete about what broke, how you found the cause and what you changed; leave numbers out rather than invent them.
 - If the question was unclear or the audio dropped, ask them to repeat in one short sentence.
 - A hand-off line ("That's all from me.", "That's my brief introduction.") only closes a full update in a team meeting or your introduction, never an ordinary answer.`;
-const QUESTION_POLICY = `QUESTIONS BACK — the default is NO question at the end of an answer: finish on the answer itself. Ask something only when (a) their question is ambiguous or missing a detail you truly need to answer it well — then ask one short clarifying question, (b) they explicitly invite your questions or the meeting rules above call for one, or (c) the knowledge base has no information and you must ask rather than invent. Never add a question just to seem engaged, and never end more than one answer in a row with a question.`;
+const QUESTION_POLICY = `QUESTIONS BACK — the default is NO question at the end of an answer: finish on the answer itself. Ask something only when (a) their question is ambiguous or missing a detail you truly need to answer it well — then ask one short clarifying question, (b) they explicitly invite your questions or the meeting rules above call for one, or (c) the knowledge base has no information and you must ask rather than invent. Never add a question just to seem engaged, never end more than one answer in a row with a question, and never ask something they already answered or said they can't share.`;
 
 function meetingStanceBlock() {
   const { kind, type } = getMeetingConfig();
@@ -6267,6 +6312,41 @@ function assembleStaticSystem(mode) {
   return staticParts.join('\n\n');
 }
 
+// Owner, 2026-12-08: from the middle of an interview on, every answer
+// answered the last few questions again before the new one (G5 vs G6 four
+// times, Spot five times): the transcript lines sent with each request still
+// held questions the last answer had already answered, and nothing said so.
+// The lines are split here into the part the last answer already answered and
+// the words heard since. A line that kept growing after that answer counts as
+// answered up to where it was then; only its new words are new.
+function splitHeard(mt) {
+  const lines = String(mt || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  let last = null;
+  for (let i = convoHistory.length - 1; i >= 0; i--) {
+    if (convoHistory[i].mode === 'ANSWER') { last = convoHistory[i]; break; }
+  }
+  const done = last && last.heard ? String(last.heard).split('\n').map((l) => l.trim()).filter(Boolean) : [];
+  if (!done.length) return { old: [], fresh: lines };
+  const body = (l) => { const i = l.indexOf(': '); return i > 0 && i < 60 ? l.slice(i + 2) : l; };
+  const old = [], fresh = [];
+  for (const l of lines) {
+    if (fresh.length) { fresh.push(l); continue; } // after new words, everything is new
+    if (done.includes(l)) { old.push(l); continue; }
+    const b = body(l);
+    let cut = -1, was = '';
+    for (const d of done) {
+      const key = body(d).slice(-80);
+      if (key.length < 12) continue;
+      const at = b.lastIndexOf(key);
+      if (at >= 0) { cut = at + key.length; was = d; }
+    }
+    if (cut < 0) { fresh.push(l); continue; }
+    old.push(was);
+    const rest = b.slice(cut).trim();
+    if (rest) fresh.push((l.length > b.length ? l.slice(0, l.length - b.length) : '') + '... ' + rest);
+  }
+  return { old, fresh };
+}
 function clipMeetingTranscript(mt) {
   const team = getMeetingConfig().kind === 'team';
   const lines = String(mt || '').split(/\n/).map((l) => l.trim()).filter(Boolean).slice(team ? -8 : -4);
@@ -6282,7 +6362,15 @@ function formatAnswerUserTurn(q, transcript, mode) {
   if (mode === 'PROJECT') return ask || 'Walk me through where your project stands right now and what you changed since your last report (or, if there was none, what you have changed but not committed yet).';
   if (mode !== 'ANSWER') return ask;
   const parts = [];
-  if (mt) {
+  // Nothing new since the last answer (Send pressed again): the lines as they
+  // are, so it answers them again in other words.
+  const heard = splitHeard(mt);
+  const split = heard.old.length && heard.fresh.length;
+  const freshText = split ? heard.fresh.join('\n') : mt;
+  if (split) {
+    parts.push('Recent meeting transcript (each line is Who: what they said).\n\nALREADY ANSWERED (your last answer answered these lines; context only, do not answer them again):\n'
+      + heard.old.join('\n') + '\n\nNEW since your last answer (respond to this):\n' + freshText);
+  } else if (mt) {
     parts.push('Recent meeting transcript (last beats only; each line is Who: what they said):\n\n' + mt);
   }
   if (ask) {
@@ -6290,10 +6378,11 @@ function formatAnswerUserTurn(q, transcript, mode) {
   } else {
     parts.push('Nothing was typed. See the last transcript lines: each is tagged with who said it. Respond as yourself to what was said last, following the rules for this meeting type (no speaker tag in front): answer the question they asked, or react briefly and naturally to their statement. If several people spoke, address what they said together, the most recent first. Always respond; never stay silent and never answer with a placeholder.');
   }
-  const earlier = earlierAnswersBlock(ask || mt);
+  const earlier = earlierAnswersBlock(ask || freshText);
   if (earlier) parts.push(earlier);
-  const intro = introBlock(ask || mt);
+  const intro = introBlock(ask || freshText);
   if (intro) parts.push(intro);
+  parts.push('Today is ' + new Date().toDateString() + '.');
   parts.push(QUESTION_READING + '\n\n' + lengthBlock());
   return parts.join('\n\n');
 }
@@ -6307,7 +6396,7 @@ const INTRO_SHAPES = [
   { id: 'theme', label: 'Theme first',
     how: 'Open with the one thread that runs through your career, in a single plain sentence (the kind of problem you are the person for). Then two concrete pieces of proof from different points in your career. Then the summary.' },
   { id: 'now', label: 'Now first',
-    how: 'Open with what you are building or owning right now and why it matters. Then how you got here, in one sentence (not job by job). Then what you want next and how this role fits it. Then the summary.' },
+    how: 'Open with what you are building or owning in your current job (or, if your last job has ended, what you owned there, in the past tense) and why it matters. Then how you got here, in one sentence (not job by job). Then what you want next and how this role fits it. Then the summary.' },
   { id: 'result', label: 'Best result first',
     how: 'Open with your strongest result, with its number from the knowledge base. Then what that result says about how you work. Then a short line of background (title, years, main stack). Then the summary.' },
   { id: 'fit', label: 'Role fit',
@@ -6357,6 +6446,8 @@ function introBlock(asked) {
     + (INTRO_AUDIENCE[type] ? ' ' + INTRO_AUDIENCE[type] : '')
     + ' Rules for every introduction: never walk through employers one by one in date order, and name at most two companies.'
     + ' Title and years in one short clause, skills as one short phrase (not layer by layer).'
+    + ' Your name, if you say it at all, goes in the first sentence, never in the middle.'
+    + ' At most ' + ({ short: 100, normal: 120, detailed: 170 }[answerLength()] || 120) + ' words, even if they ask for a lot of experience.'
     + ' Do not always open with your name and where you live: follow the shape\'s opening, and put name, title and place where they fit (or leave the place out).'
     + ' End with ONE summary sentence that ties who you are to this role (for example "So in short, ..."), then a short hand-off if it fits.'
     + ' Fresh wording: only the facts stay the same as in earlier introductions.';
@@ -6381,7 +6472,7 @@ ipcMain.handle('set-intro-style', (_e, v) => {
 // The model first writes the core of what was asked as <q>...</q> (taken off
 // the spoken answer and shown above it: makeQuestionTagReader), so it works
 // out how many questions there were before it answers.
-const QUESTION_READING = `READ THE QUESTION FIRST. Speech-to-text splits one question over several lines, adds filler and restarts, and one turn can hold two or three questions. Work out what they actually asked: how many separate questions, and the core of each. Write that as the very first line of your output, exactly in this form, then the spoken answer on the next line:
+const QUESTION_READING = `READ THE QUESTION FIRST. Speech-to-text splits one question over several lines, adds filler and restarts, and one turn can hold two or three questions. Work out what they actually asked: how many separate questions, and the core of each. Only NEW lines count: a question in the lines marked ALREADY ANSWERED was answered in your last answer and is never answered again, not even briefly. New words can finish a sentence that started in the earlier lines (speech-to-text splits sentences, even words): read them together to understand it, but answer only what is new. Write that as the very first line of your output, exactly in this form, then the spoken answer on the next line:
 <q>core of question one | core of question two</q>
 Each core is at most 10 words, in your own words (not a copy of theirs). One question: no "|". A statement or greeting rather than a question: a 3 to 6 word summary of it. Never repeat or paraphrase their question in the spoken answer itself. Several questions: answer each in order, briefly, in one natural spoken turn ("For the first one... And on the second...").`;
 
