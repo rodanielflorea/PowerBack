@@ -489,7 +489,7 @@ let _profileSaved = null; // the selected profile's fields as saved (null = new 
 function readProfileFields() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
   const city = v("profileCity") === "__other" ? v("profileCityCustom") : v("profileCity");
-  return { name: v("profileName"), city, country: v("profileCountry"), timezone: v("profileTimezone") };
+  return { name: v("profileName"), city, country: v("profileCountry"), timezone: v("profileTimezone"), terms: v("profileTerms") };
 }
 
 // Country / city pickers (renderer/geo.js). Picking a city fills the timezone.
@@ -549,14 +549,15 @@ function fillProfileFields(p) {
   p = p || {};
   const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ""; };
   set("profileName", p.name);
+  set("profileTerms", p.terms);
   setSelectValue(document.getElementById("profileCountry"), p.country || "");
   populateCitySelect(p.country || "", p.city || "");
   const tz = document.getElementById("profileTimezone");
   if (tz) { tz.value = p.timezone || ""; if (tz._cselRefresh) tz._cselRefresh(); }
 }
 
-const profileFieldsOf = (p) => ({ name: (p && p.name) || "", city: (p && p.city) || "", country: (p && p.country) || "", timezone: (p && p.timezone) || "" });
-const sameProfileFields = (a, b) => ["name", "city", "country", "timezone"].every((k) => (a[k] || "") === (b[k] || ""));
+const profileFieldsOf = (p) => ({ name: (p && p.name) || "", city: (p && p.city) || "", country: (p && p.country) || "", timezone: (p && p.timezone) || "", terms: (p && p.terms) || "" });
+const sameProfileFields = (a, b) => ["name", "city", "country", "timezone", "terms"].every((k) => (a[k] || "") === (b[k] || ""));
 const selectedProfile = () => _profiles.find((p) => profileSelect && p.id === profileSelect.value) || null;
 
 // The bar under the fields: a new profile can be saved once it has a name; a
@@ -579,7 +580,7 @@ function syncProfileSaveBar() {
   if (profileSaveBtn) profileSaveBtn.textContent = "Save changes";
   if (profileRevertBtn) profileRevertBtn.hidden = false;
 }
-["profileName", "profileCityCustom", "profileTimezone"].forEach((id) => {
+["profileName", "profileCityCustom", "profileTimezone", "profileTerms"].forEach((id) => {
   const el = document.getElementById(id);
   if (el) { el.addEventListener("input", syncProfileSaveBar); el.addEventListener("change", syncProfileSaveBar); }
 });
