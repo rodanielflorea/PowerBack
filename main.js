@@ -96,8 +96,13 @@ const { createVscodeBridge } = require('./vscode-bridge');
 const LEGACY_MAC = process.platform === 'darwin' && parseInt(process.versions.electron, 10) < 38;
 let autoUpdater = null;
 if (!LEGACY_MAC) { try { autoUpdater = require('electron-updater').autoUpdater; } catch {} }
+// Documents are read on a worker thread (doc-worker.js). This copy in the main
+// process is loaded only if that thread can't start.
 let officeParser = null;
-try { officeParser = require('officeparser'); } catch {}
+function loadOfficeParser() {
+  if (!officeParser) { try { officeParser = require('officeparser'); } catch {} }
+  return officeParser;
+}
 
 // CalculateNativeWinOcclusion: stop Windows from marking this always-on-top
 // overlay "occluded" and PAUSING its paint — that's what makes navigating /
@@ -263,7 +268,8 @@ const DEFAULT_STATE = {
   // Answer generation: provider + per-provider keys/models. `apiKey` is the
   // legacy xAI key (kept so older state.json files still load).
   answer: {
-    // Anthropic direct: the fastest and steadiest in the 2026-11-12 measurements (MODEL_TIERS).
+    // Owner, 2026-12-08: Anthropic's own API is the default. A provider with no
+    // key, a refused key or no credits is stood in for by another (standInFor).
     provider: 'anthropic',
     apiKey: '',
     model: 'claude-sonnet-5-5',
@@ -466,8 +472,8 @@ function migrateAnswerConfig() {
   a.models = { ...DEFAULT_STATE.answer.models, ...(a.models || {}) };
 
   if (!a.provider || !PROVIDERS[a.provider]) {
-    const withKey = ['openai', 'anthropic', 'openrouter', 'xai'].find((id) => String((prevKeys[id] || a.keys[id] || '')).trim());
-    a.provider = withKey || 'openai';
+    const withKey = ['anthropic', 'openrouter', 'openai', 'xai'].find((id) => String((prevKeys[id] || a.keys[id] || '')).trim());
+    a.provider = withKey || 'anthropic';
   }
 
   if (!a.keys.xai && a.apiKey) a.keys.xai = a.apiKey;
@@ -541,11 +547,14 @@ function saveState() {
     state.width = Math.max(200, width - sidePaneExtra); state.height = height;
     if (!LINUX_CSS_OPACITY) state.opacity = win.getOpacity();
   }
+  // The folder is made once: asking for it on every save cost about 12 ms of
+  // the main process each time (measured 2026-12-08).
   try {
-    fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+    if (!stateDirMade) { fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true }); stateDirMade = true; }
     fs.writeFileSync(STATE_FILE, JSON.stringify(stateForDisk()));
-  } catch {}
+  } catch { stateDirMade = false; }
 }
+let stateDirMade = false;
 
 // The saved place of the main window, moved fully inside a display. The
 // monitor it was on may be gone, or the resolution or scaling may have
@@ -630,7 +639,7 @@ function createWindow() {
   // Automatic models: the first start (or a provider without picks yet) gets
   // the picks for the saved meeting type.
   try {
-    const pid = getAnswerProvider().id;
+    const pid = chosenProvider().id;
     if (state.answer && state.answer.autoModels !== false && !(state.answer.codeModels && state.answer.codeModels[pid])) {
       applyAutoModels();
       saveState();
@@ -741,6 +750,7 @@ function createWindow() {
   win.on('responsive', () => { clickTraceLog('the main page responds again'); afterFreeze(); });
   startFreezeWatch();
   startStealthKeeper();
+  startDocReaderWarm();
   win.webContents.on('render-process-gone', (_e, d) => clickTraceLog(`PAGE CRASHED: render process gone (${(d && d.reason) || '?'}, exit ${d && d.exitCode})`));
   if (!app.listenerCount('child-process-gone')) {
     app.on('child-process-gone', (_e, d) => clickTraceLog(`child process gone: ${(d && d.type) || '?'} (${(d && d.reason) || '?'}, exit ${d && d.exitCode})`));
@@ -5440,9 +5450,17 @@ function loadSessions() {
     sessions = Array.isArray(raw && raw.sessions) ? raw.sessions : [];
   } catch { sessions = []; }
 }
+// Every save writes all sessions (megabytes once there are many), so saves
+// asked for while one is still waiting share it: the waiting save writes the
+// sessions as they are when it runs, which includes the later changes.
+let _sessionsSaveWaiting = false;
 function saveSessions() {
-  _sessionsSaveQueue = _sessionsSaveQueue.then(() =>
-    fs.promises.writeFile(SESSIONS_FILE, JSON.stringify({ sessions }), 'utf8').catch(() => {}));
+  if (_sessionsSaveWaiting) return _sessionsSaveQueue;
+  _sessionsSaveWaiting = true;
+  _sessionsSaveQueue = _sessionsSaveQueue.then(() => {
+    _sessionsSaveWaiting = false;
+    return fs.promises.writeFile(SESSIONS_FILE, JSON.stringify({ sessions }), 'utf8').catch(() => {});
+  });
   return _sessionsSaveQueue;
 }
 function currentSession() { return sessions.find(s => s.id === currentSessionId) || null; }
@@ -5725,6 +5743,100 @@ ipcMain.handle('session-kb-remove', (_e, { id, kind, index } = {}) => {
 
 const KB_KINDS = ['cv', 'jd', 'support', 'meetings'];
 
+// ── Reading documents off the main process ──────────────────────────────────
+// Owner, 2026-12-08: dropping a CV (a 50 KB PDF) stopped the whole app for 17
+// seconds, twice. The reading now happens on a worker thread: however long a
+// document takes, the windows keep working. A document that takes over 45 s is
+// given up and its thread is ended. The thread is let go after a minute idle.
+// The slow part turned out to be the PDF reader's own files when nothing has
+// read them for hours (0.3 s when fresh, 17-24 s when not), so they are read
+// ahead of time: shortly after the app starts and every half hour after that
+// (warmDocReader), on this same thread.
+let docWorker = null, docWorkerIdle = null, docJobSeq = 0;
+const docJobs = new Map(); // id -> { resolve, reject, timer }
+function endDocWorker(why) {
+  const w = docWorker; docWorker = null;
+  clearTimeout(docWorkerIdle);
+  for (const [, j] of docJobs) { clearTimeout(j.timer); j.reject(new Error(why || 'the document reader stopped')); }
+  docJobs.clear();
+  if (w) { try { w.terminate(); } catch {} }
+}
+function getDocWorker() {
+  if (docWorker) return docWorker;
+  const { Worker } = require('worker_threads');
+  const w = new Worker(path.join(__dirname, 'doc-worker.js'));
+  w.unref();
+  w.on('message', (m) => {
+    if (m && m.warmed !== undefined) {
+      if (m.warmed + m.load > 2000) appendLogLine(`[kb] the document reader was cold: loaded in ${m.load} ms, PDF part in ${m.warmed} ms (done ahead of an upload)`);
+      idleDocWorkerSoon();
+      return;
+    }
+    const j = m && docJobs.get(m.id);
+    if (!j) return;
+    docJobs.delete(m.id); clearTimeout(j.timer);
+    const took = Date.now() - j.at;
+    if (took > 2000) appendLogLine(`[kb] slow document read: ${took} ms (reader load ${m.ms ? m.ms.load : '?'} ms, reading ${m.ms ? m.ms.parse : '?'} ms)`);
+    if (m.error) j.reject(new Error(m.error)); else j.resolve(String(m.text || ''));
+  });
+  w.on('error', (e) => { if (docWorker === w) endDocWorker('the document reader failed: ' + ((e && e.message) || e)); });
+  w.on('exit', () => { if (docWorker === w) endDocWorker('the document reader stopped'); });
+  docWorker = w;
+  return w;
+}
+// As before the thread existed: used when the thread can't start or can't load
+// the reader (so an upload still works, at the old cost).
+async function readOfficeDocHere(buf, why) {
+  appendLogLine('[kb] document thread not usable (' + why + '); reading in the main process');
+  const op = loadOfficeParser();
+  if (!op) throw new Error('Document parser unavailable');
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('the document reader did not respond')), 45000); });
+  try { return String(await Promise.race([op.parseOfficeAsync(buf), timeout])).trim(); } finally { clearTimeout(timer); }
+}
+let docWorkerBroken = '';
+async function readOfficeDoc(buf) {
+  if (docWorkerBroken) return readOfficeDocHere(buf, docWorkerBroken);
+  try { return await readOfficeDocOnThread(buf); } catch (e) {
+    const m = String((e && e.message) || e);
+    // The thread itself is the problem (not this document): stop using it.
+    if (!/Document parser unavailable|the document reader (failed|stopped)|Cannot find module|worker/i.test(m)) throw e;
+    docWorkerBroken = m.slice(0, 160);
+    return readOfficeDocHere(buf, docWorkerBroken);
+  }
+}
+async function readOfficeDocOnThread(buf) {
+  const w = getDocWorker();
+  clearTimeout(docWorkerIdle);
+  const id = ++docJobSeq;
+  try {
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { if (docJobs.has(id)) endDocWorker('the document reader did not respond'); }, 45000);
+      docJobs.set(id, { resolve, reject, timer, at: Date.now() });
+      // A copy of the bytes: the caller still saves the original file.
+      w.postMessage({ id, data: new Uint8Array(buf) });
+    });
+  } finally { idleDocWorkerSoon(); }
+}
+function idleDocWorkerSoon() {
+  if (docJobs.size || !docWorker) return;
+  clearTimeout(docWorkerIdle);
+  docWorkerIdle = setTimeout(() => { if (!docJobs.size) endDocWorker(); }, 60000);
+}
+// Reads the reader's files before anyone uploads (see above). Costs nothing on
+// the main process; skipped while a document is being read.
+let docWarmTimer = null;
+function warmDocReader() {
+  if (docWorkerBroken || docJobs.size) return;
+  try { clearTimeout(docWorkerIdle); getDocWorker().postMessage({ warm: true }); } catch {}
+}
+function startDocReaderWarm() {
+  if (docWarmTimer) return;
+  setTimeout(warmDocReader, 15000);
+  docWarmTimer = setInterval(warmDocReader, 30 * 60 * 1000);
+  if (docWarmTimer.unref) docWarmTimer.unref();
+}
+
 // Extract plain text from an uploaded document buffer (any common format).
 async function extractDocText(arrayBuffer, name) {
   const ext = String(name || '').split('.').pop().toLowerCase();
@@ -5741,16 +5853,7 @@ async function extractDocText(arrayBuffer, name) {
   }
   const officeExts = ['pdf', 'docx', 'pptx', 'xlsx', 'odt', 'odp', 'ods', 'doc', 'ppt', 'xls'];
   if (officeExts.includes(ext)) {
-    if (!officeParser) throw new Error('Document parser unavailable');
-    // officeparser never settles when its PDF reader fails to load (the error
-    // escapes as an unhandled rejection), so an upload would wait forever.
-    let timer;
-    const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('the document reader did not respond')), 45000);
-    });
-    try {
-      return String(await Promise.race([officeParser.parseOfficeAsync(buf), timeout])).trim();
-    } finally { clearTimeout(timer); }
+    return readOfficeDoc(buf);
   }
   // Unknown extension — best effort as UTF-8 text.
   return buf.toString('utf8');
@@ -5832,12 +5935,13 @@ ipcMain.handle('kb-add', async (_e, { kind, name, data }) => {
   // uploaded (e.g. the CV as a .pdf), not just its extracted text.
   try {
     const dir = path.join(app.getPath('userData'), 'materials');
-    fs.mkdirSync(dir, { recursive: true });
+    await fs.promises.mkdir(dir, { recursive: true });
     const safe = String(name || 'file').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() || 'file';
     const dest = path.join(dir, Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + safe);
-    fs.writeFileSync(dest, Buffer.from(data));
+    await fs.promises.writeFile(dest, Buffer.from(data));
     item.file = dest;
   } catch (e) { appendLogLine('[kb] keep-original failed for ' + name + ': ' + e.message); }
+  if (!state.knowledge[kind]) state.knowledge[kind] = [];
   // CV and JD are single-document; support/meetings accumulate.
   if (kind === 'cv' || kind === 'jd') state.knowledge[kind] = [item];
   else state.knowledge[kind].push(item);
@@ -5874,8 +5978,37 @@ ipcMain.handle('kb-get', () => {
   return out;
 });
 
-function getAnswerProvider() {
+// The provider picked in Settings.
+function chosenProvider() {
   return getProvider(state.answer && state.answer.provider);
+}
+// The provider the next model call goes to: the picked one, unless it can't
+// answer (no key, key refused, no credits). Then another provider that has a
+// key stands in, in this order, and the picked one is tried again after ten
+// minutes.
+const STAND_IN_ORDER = ['anthropic', 'openrouter', 'openai'];
+const PROVIDER_RETRY_MS = 10 * 60 * 1000;
+const providerOut = {}; // id -> { until, why }
+let answerRouteLogged = '';
+function providerOutWhy(id) {
+  if (!getAnswerApiKey(id)) return getProvider(id).label + ' has no key';
+  const o = providerOut[id];
+  return o && Date.now() < o.until ? o.why : '';
+}
+function standInFor(id) {
+  return STAND_IN_ORDER.find((x) => x !== id && !providerOutWhy(x)) || '';
+}
+function getAnswerProvider() {
+  const p = chosenProvider();
+  const why = providerOutWhy(p.id);
+  const alt = why ? standInFor(p.id) : '';
+  const route = alt ? alt + '|' + why : p.id;
+  if (route !== answerRouteLogged) {
+    if (alt) appendLogLine(`[answer] ${why}: answers go to ${getProvider(alt).label}`);
+    else if (answerRouteLogged.includes('|')) appendLogLine(`[answer] answers go to ${p.label} again`);
+    answerRouteLogged = route;
+  }
+  return alt ? getProvider(alt) : p;
 }
 
 function getAnswerApiKey(providerId) {
@@ -5952,62 +6085,81 @@ const MEETING_MODEL_PLAN = {
 // account's data policy) are not picked again until the app restarts.
 const unavailableModels = new Set();
 
-// ── Claude models go to Anthropic directly ──────────────────────────────────
-// With an Anthropic key (built in or saved), a Claude model picked under
-// OpenRouter is sent to Anthropic's own API with that key: 1.5-3x faster to the
-// first words in the 2026-11-12 measurements, and Fable isn't blocked by
-// OpenRouter's data-retention rule. If Anthropic turns the request down before
-// any text arrives, it goes through OpenRouter as picked. Every model call in
-// this file goes through these two functions.
-let anthropicDirectOff = false; // the Anthropic key was refused: OpenRouter for the rest of the run
-const anthropicDirectLogged = new Set();
+// ── A provider that can't answer is stood in for ────────────────────────────
+// Owner, 2026-12-08: answers go to the picked provider (Anthropic by default).
+// When it has no key, or turns a request down because the key is refused or
+// the credits are gone, the same request goes to the next provider that has a
+// key (STAND_IN_ORDER) with the matching model, and the one that failed is
+// left alone for ten minutes. Every model call in this file goes through
+// streamChat / completeChat.
 // "anthropic/claude-haiku-5.5" -> "claude-haiku-5-5" ('' for anything else).
 function anthropicModelId(model) {
   const m = /^anthropic\/(claude-[a-z]+)-(\d+)(?:\.(\d+))?$/i.exec(String(model || ''));
   return m ? (m[1] + '-' + m[2] + (m[3] ? '-' + m[3] : '')).toLowerCase() : '';
 }
-function anthropicDirect(opts) {
-  const p = typeof opts.provider === 'string' ? getProvider(opts.provider) : opts.provider;
-  if (!p || p.id !== 'openrouter' || anthropicDirectOff) return null;
-  const id = anthropicModelId(opts.model);
-  const key = getAnswerApiKey('anthropic');
-  if (!id || !key || unavailableModels.has('anthropic|' + id)) return null;
-  const listed = modelListCache.anthropic;
-  const known = Array.isArray(listed) && listed.length ? listed : getProvider('anthropic').fallbackModels;
-  if (!known.includes(id)) return null;
-  if (!anthropicDirectLogged.has(id)) {
-    anthropicDirectLogged.add(id);
-    appendLogLine(`[answer] ${opts.model} goes to Anthropic directly as ${id}`);
+// The same model under another provider's name ('' when it has none).
+function sameModelOn(altId, fromId, model) {
+  const m = String(model || '');
+  if (fromId === 'openrouter' && altId === 'anthropic') return anthropicModelId(m);
+  if (fromId === 'openrouter' && altId === 'openai') return (/^openai\/(.+)$/.exec(m) || [])[1] || '';
+  if (fromId === 'anthropic' && altId === 'openrouter') {
+    const x = /^(claude-[a-z]+)-(\d+)(?:-(\d+))?$/i.exec(m);
+    return x ? 'anthropic/' + x[1] + '-' + x[2] + (x[3] ? '.' + x[3] : '') : '';
   }
-  return { ...opts, provider: getProvider('anthropic'), apiKey: key, model: id };
+  if (fromId === 'openai' && altId === 'openrouter') return m ? 'openai/' + m : '';
+  return '';
 }
-function anthropicDirectFailed(direct, e) {
+// The stand-in's model for a model of the provider it stands in for: the same
+// model where it has it, otherwise its model of the same level.
+function standInModel(altId, fromId, model) {
+  const same = sameModelOn(altId, fromId, model);
+  const listed = modelListCache[altId];
+  const known = Array.isArray(listed) && listed.length ? listed : getProvider(altId).fallbackModels;
+  if (same && known.includes(same) && !unavailableModels.has(altId + '|' + same)) return same;
+  const tiers = MODEL_TIERS[fromId] || {};
+  const tier = TIER_ORDER.slice().reverse().find((t) => (tiers[t] || []).includes(model)) || 'balanced';
+  return pickTierModel(altId, tier);
+}
+// The key is refused or the credits are gone (as opposed to a rate limit, an
+// outage, or a model the account can't use).
+function isProviderOutError(e) {
   const status = e && e.status;
-  if (status === 401 || status === 403) anthropicDirectOff = true;
-  else if (isModelUnavailableError(e)) unavailableModels.add('anthropic|' + direct.model);
-  appendLogLine(`[answer] Anthropic turned down ${direct.model} (${status || (e && e.message) || 'error'}); using OpenRouter${anthropicDirectOff ? ' from now on' : ''}`);
+  const body = String((e && (e.body || e.message)) || '');
+  if (status === 402 || status === 401) return true;
+  return (status === 400 || status === 403 || status === 429) && /credit|balance|insufficient|payment|billing|key limit/i.test(body);
 }
-async function streamChat(opts) {
-  const direct = anthropicDirect(opts);
-  if (!direct) return providerStreamChat(opts);
+const callProvider = (opts) => (typeof opts.provider === 'string' ? getProvider(opts.provider) : opts.provider);
+function markProviderOut(p, e) {
+  const why = e.status === 401 ? `${p.label} refused the key (401)` : `${p.label} has no credits left (${e.status})`;
+  providerOut[p.id] = { until: Date.now() + PROVIDER_RETRY_MS, why };
+  return why;
+}
+// Runs the call; a provider that is out hands it to the next stand-in. The
+// error shown when none can answer is the first provider's own.
+async function withStandIns(run, opts, wrote) {
+  let cur = opts, first = null;
+  for (;;) {
+    try { return await run(cur); } catch (e) {
+      const p = callProvider(cur);
+      if (!p || !e || e.name === 'AbortError' || wrote() || !isProviderOutError(e)) throw first || e;
+      first = first || e;
+      const why = markProviderOut(p, e);
+      const alt = standInFor(p.id);
+      if (!alt) { appendLogLine(`[answer] ${why}; no other provider has a working key`); throw first; }
+      const from = callProvider(opts);
+      const model = standInModel(alt, from.id, opts.model);
+      appendLogLine(`[answer] ${why}; ${opts.model} is answered by ${getProvider(alt).label} as ${model}`);
+      cur = { ...opts, provider: getProvider(alt), apiKey: getAnswerApiKey(alt), model };
+    }
+  }
+}
+function streamChat(opts) {
   let wrote = false;
-  try {
-    return await providerStreamChat({ ...direct, onDelta: (d) => { wrote = true; if (opts.onDelta) opts.onDelta(d); } });
-  } catch (e) {
-    if (wrote || (e && e.name === 'AbortError')) throw e;
-    anthropicDirectFailed(direct, e);
-    return providerStreamChat(opts);
-  }
+  const onDelta = (d) => { wrote = true; if (opts.onDelta) opts.onDelta(d); };
+  return withStandIns((o) => providerStreamChat({ ...o, onDelta }), opts, () => wrote);
 }
-async function completeChat(opts) {
-  const direct = anthropicDirect(opts);
-  if (!direct) return providerCompleteChat(opts);
-  let text = '';
-  try { text = await providerCompleteChat(direct); } catch (e) {
-    if (e && e.name === 'AbortError') throw e;
-    anthropicDirectFailed(direct, e);
-  }
-  return text || providerCompleteChat(opts);
+function completeChat(opts) {
+  return withStandIns(providerCompleteChat, opts, () => false);
 }
 function modelOffered(providerId, model) {
   if (unavailableModels.has(providerId + '|' + model)) return false;
@@ -6055,7 +6207,7 @@ function autoModelsFor(providerId) {
 }
 function applyAutoModels() {
   if (!state.answer || state.answer.autoModels === false) return false;
-  const pid = getAnswerProvider().id;
+  const pid = chosenProvider().id;
   const picks = autoModelsFor(pid);
   setSlotModel(pid, 'answer', picks.answer);
   setSlotModel(pid, 'code', picks.code);
@@ -6075,6 +6227,9 @@ function setSlotModel(providerId, slot, model) {
 
 function getAnswerModel(providerId, mode) {
   const id = providerId || getAnswerProvider().id;
+  const chosenId = chosenProvider().id;
+  if (id !== chosenId && getAnswerProvider().id === id) return standInModel(id, chosenId, getAnswerModel(chosenId, mode));
+  if (id !== chosenId && chosenId === 'openrouter' && getAnswerProvider().id === id) return standInModel(id, getAnswerModel('openrouter', mode));
   const slot = answerSlot(mode);
   if (slot === 'code' && state.answer && state.answer.codeModels && state.answer.codeModels[id]) return state.answer.codeModels[id];
   if (slot === 'project' && state.answer && state.answer.projectModels && state.answer.projectModels[id]) return state.answer.projectModels[id];
@@ -6098,7 +6253,7 @@ function isModelUnavailableError(e) {
 }
 
 function publicAnswerConfig() {
-  const provider = getAnswerProvider();
+  const provider = chosenProvider();
   const keys = { ...DEFAULT_STATE.answer.keys, ...((state.answer && state.answer.keys) || {}) };
   const models = { ...DEFAULT_STATE.answer.models, ...((state.answer && state.answer.models) || {}) };
   const slots = {
@@ -6360,7 +6515,15 @@ function formatAnswerUserTurn(q, transcript, mode) {
   const ask = String(q || '').trim();
   const mt = clipMeetingTranscript(transcript);
   if (mode === 'PROJECT') return ask || 'Walk me through where your project stands right now and what you changed since your last report (or, if there was none, what you have changed but not committed yet).';
-  if (mode !== 'ANSWER') return ask;
+  if (mode !== 'ANSWER') {
+    // Code or Diagram with nothing typed (the task was only said): the request
+    // went out with an empty message and the provider refused it. The task is
+    // in the last transcript lines.
+    if (ask || !mt) return ask;
+    return 'Recent meeting transcript (last beats only; each line is Who: what they said):\n\n' + mt
+      + '\n\nNothing was typed. Do the task they asked for last in these lines'
+      + (mode === 'DIAGRAM' ? ' as a diagram.' : ', in code.');
+  }
   const parts = [];
   // Nothing new since the last answer (Send pressed again): the lines as they
   // are, so it answers them again in other words.
@@ -7136,7 +7299,7 @@ function popupNearAnchor(menu, anchor) {
 
 function showModelMenu(anchor, mode) {
   if (!win) return;
-  const provider = getAnswerProvider();
+  const provider = chosenProvider();
   const slot = answerSlot(mode);
   const current = getAnswerModel(provider.id, mode);
   const ids = cachedModelIds(provider);
@@ -7152,7 +7315,7 @@ function showModelMenu(anchor, mode) {
       click: () => {
         applyAnswerConfig({ provider: p.id });
         emitAnswerConfig();
-        prefetchModelList(getAnswerProvider());
+        prefetchModelList(chosenProvider());
       },
     })),
     { type: 'separator' },

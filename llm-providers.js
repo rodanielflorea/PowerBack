@@ -81,7 +81,7 @@ const PROVIDERS = {
     label: 'OpenRouter',
     short: 'OpenRouter',
     defaultModel: 'anthropic/claude-sonnet-5.5',
-    keyHint: 'Get a key at openrouter.ai/keys. Claude models go to Anthropic directly when an Anthropic key is set (faster).',
+    keyHint: 'Get a key at openrouter.ai/keys.',
     keyPlaceholder: 'Paste OpenRouter key (sk-or-…)…',
     fallbackModels: [
       'anthropic/claude-haiku-5.5',
@@ -607,6 +607,7 @@ function friendlyAnswerError(provider, status, body) {
     case 400: return `${name} rejected the answer request (400). Check the model in Settings → API keys.`;
     case 401:
     case 403: return `${name} rejected your answer key (${status}). Set/verify the key in Settings → API keys → Answer generation.`;
+    case 402: return `${name} has no credits left (402).`;
     case 429: return `${name} rate limit / out of credits (429). Try again shortly.`;
     default:  return `${name} answer request failed (${status || 'unknown'}).`;
   }
