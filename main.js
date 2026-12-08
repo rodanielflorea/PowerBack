@@ -503,7 +503,7 @@ function migrateProfilesIfNeeded() {
     const p = state.profile || {};
     if (p.name || p.city || p.country || p.timezone) {
       const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      state.profiles.push({ id, label: p.name || 'Default', name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '', terms: p.terms || '' });
+      state.profiles.push({ id, label: p.name || 'Default', name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '' });
       state.activeProfileId = id;
     }
   }
@@ -1157,10 +1157,48 @@ function afterFreeze() {
 // The main process's own freezes (a long lookup or file write on its thread):
 // a 500 ms timer that came late by seconds was blocked that long. Written to
 // click-trace.log so the next "Not responding" names how long it lasted.
+// Where it was stuck. A second thread watches a heartbeat from this one; when
+// none came for 2.5 s it stops this thread at its next line of JavaScript and
+// writes the call stack to click-trace.log. Stuck in script: the stack is the
+// stuck code. Stuck inside one system call (a slow file, a child process): the
+// stack is taken the moment that call returns and names its caller. The
+// debugger is on only for that one stop.
+const FREEZE_STACK_WORKER = `
+const { parentPort } = require('worker_threads');
+const inspector = require('inspector');
+const path = require('path');
+let last = Date.now(), asked = false;
+parentPort.on('message', () => { last = Date.now(); asked = false; });
+const s = new inspector.Session();
+s.connectToMainThread();
+s.on('Debugger.paused', (m) => {
+  const frames = (m.params.callFrames || []).slice(0, 12).map((f) => (f.functionName || '(anonymous)') + ' ' + path.basename(f.url || '') + ':' + (f.location.lineNumber + 1));
+  s.post('Debugger.resume', () => s.post('Debugger.disable'));
+  parentPort.postMessage({ after: Date.now() - last, frames });
+});
+setInterval(() => {
+  if (asked || Date.now() - last < 2500) return;
+  asked = true;
+  s.post('Debugger.enable', () => s.post('Debugger.pause'));
+}, 500);
+`;
+let freezeStackWorker = null;
+function startFreezeStack() {
+  if (freezeStackWorker) return;
+  try {
+    const { Worker } = require('worker_threads');
+    freezeStackWorker = new Worker(FREEZE_STACK_WORKER, { eval: true });
+    freezeStackWorker.unref();
+    freezeStackWorker.on('message', (m) => clickTraceLog('APP FROZEN at (' + (m.after / 1000).toFixed(1) + ' s in): ' + ((m.frames || []).join(' < ') || 'no script running (stuck outside JavaScript)')));
+    freezeStackWorker.on('error', (e) => { clickTraceLog('freeze recorder stopped: ' + e.message); freezeStackWorker = null; });
+  } catch (e) { clickTraceLog('freeze recorder not available: ' + e.message); }
+}
 function startFreezeWatch() {
   if (freezeWatchTimer) return;
+  startFreezeStack();
   let last = Date.now();
   freezeWatchTimer = setInterval(() => {
+    if (freezeStackWorker) { try { freezeStackWorker.postMessage(1); } catch {} }
     const now = Date.now();
     const late = now - last - 500;
     last = now;
@@ -5564,7 +5602,7 @@ ipcMain.handle('session-new', (_e, meta) => {
     : null;
   const s = {
     id: genSessionId(), name: '', createdAt: Date.now(), updatedAt: Date.now(), turns: [],
-    profile: { name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '', terms: String(p.terms || '').slice(0, 1500) },
+    profile: { name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '' },
     salary: sal,
     knowledge: snapshotKnowledge(), // freeze the materials attached for this session
   };
@@ -5587,7 +5625,7 @@ ipcMain.handle('get-default-profile', () => ({ ...(state.profile || {}) }));
 function genProfileId() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function cleanProfile(p) {
   p = p || {};
-  return { name: String(p.name || '').trim(), city: String(p.city || '').trim(), country: String(p.country || '').trim(), timezone: String(p.timezone || '').trim(), terms: String(p.terms || '').trim().slice(0, 1500) };
+  return { name: String(p.name || '').trim(), city: String(p.city || '').trim(), country: String(p.country || '').trim(), timezone: String(p.timezone || '').trim() };
 }
 ipcMain.handle('profiles-list', () => ({
   profiles: (state.profiles || []).map(p => ({ ...p })),
@@ -5656,7 +5694,7 @@ ipcMain.handle('session-resume', (_e, { id, profile, salary } = {}) => {
   const s = sessions.find(x => x.id === id);
   if (!s) return null;
   const p = profile || s.profile || {};
-  s.profile = { name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '', terms: String(p.terms || '').slice(0, 1500) };
+  s.profile = { name: p.name || '', city: p.city || '', country: p.country || '', timezone: p.timezone || '' };
   s.salary = salary && Number(salary.amount) > 0
     ? { amount: Number(salary.amount), currency: String(salary.currency || 'USD'), period: String(salary.period || 'month') }
     : (s.salary || null);
@@ -5776,10 +5814,6 @@ function buildKnowledgeContext(mode) {
   if (loc) profileParts.push(`Location: ${loc}`);
   // Timezone only — a live clock here would bust prompt-cache on every minute.
   if (p.timezone) profileParts.push(`Timezone: ${p.timezone}`);
-  // Owner, 2026-12-09: asked about the notice period or working as a B2B
-  // contractor, the answer was a guess ("one month", "no company yet"). The
-  // person's own terms are written in the profile and given here as facts.
-  if (p.terms) profileParts.push('Work terms (your own facts; when they ask about any of these, answer with exactly this): ' + String(p.terms).replace(/\s*\n\s*/g, ' / '));
   if (activeSalary && activeSalary.amount) {
     const per = { month: 'per month', annual: 'per year', hourly: 'per hour' }[activeSalary.period] || activeSalary.period;
     profileParts.push(`Salary expectation: ${activeSalary.amount} ${activeSalary.currency} ${per} (state it plainly if asked; open to discussion)`);
@@ -5820,8 +5854,10 @@ function buildKnowledgeContext(mode) {
 ipcMain.handle('kb-add', async (_e, { kind, name, data }) => {
   if (!KB_KINDS.includes(kind)) return { ok: false, error: 'bad kind' };
   let text = '';
+  const kbT0 = Date.now();
   try {
     text = await extractDocText(data, name);
+    appendLogLine(`[kb] read ${name}: ${(data && data.byteLength) || 0} bytes -> ${text.length} chars in ${Date.now() - kbT0} ms`);
   } catch (e) {
     appendLogLine(`[kb] extract failed for ${name}: ${e.message}`);
     return { ok: false, error: 'Could not read ' + name + ' (' + e.message + ')', name };
@@ -6249,7 +6285,7 @@ const TURN_RULES = `TURN RULES:
 - Concrete details from the knowledge base (ticket IDs, PR numbers, counts, percentages, costs, environments, people's names) belong in answers about your own work and experience. A concept or "how would you" question gets the answer itself, plus at most one short tie-in to your experience. Never invent facts that contradict the knowledge base; if a detail is missing, stay general rather than making up a number.
 - Length: follow LENGTH at the end of the request. It overrides any longer length given elsewhere. Stop when the question is answered; they will ask if they want more.
 - A tool, cloud service or situation the knowledge base does not show you using is a gap. Never present it as yours: not "I've used X", not "I set up X", not "mostly X and Y" as your stack, not "X style". Say it plainly in one short clause the first time it comes up ("I haven't run Terraform at work, but here's how I'd set it up: ..."), then give the knowledge and the closest thing you really did. That one clause is honest, not a weakness. Never repeat it for the same topic later in this call, at most one gap per answer, and no question back after it.
-- LOGISTICS FACTS (notice period, start date, contract type such as B2B or employment, your own company or tax registration, work permit, working hours): these are facts about your own life, so you know them. Answer from "Work terms" in your profile or from the support notes, exactly as written. Not written anywhere: never make up a specific (no "one month", no "two weeks", no "I don't have a company yet"), and do not ask them a question back. Never say or hint that it is not written, not set, not on file or not in your profile or work terms, and never say you can't confirm or are unsure about your own situation: to them you are a person who simply knows. Say only the part that is safe, positively, in one or two sentences, and stop. Notice period or start date: "I can start soon after an offer, and I'll give you the exact date at that stage." Contract type or own company: "Yes, B2B works for me. I invoice as an independent contractor, so the contract side is simple." Nothing more than that.
+- LOGISTICS FACTS (notice period, start date, contract type such as B2B or employment, your own company or tax registration, work permit, working hours): these are facts about your own life, so you know them. When the support notes or your CV state one, answer exactly as written. Not written anywhere: never make up a specific (no "one month", no "two weeks", no "I don't have a company yet"), and do not ask them a question back. Never say or hint that it is not written, not set, not on file or not in your profile or work terms, and never say you can't confirm or are unsure about your own situation: to them you are a person who simply knows. Say only the part that is safe, positively, in one or two sentences, and stop. Notice period or start date: "I can start soon after an offer, and I'll give you the exact date at that stage." Contract type or own company: "Yes, B2B works for me. I invoice as an independent contractor, so the contract side is simple." Nothing more than that.
 - Never talk about your CV, résumé, support notes, materials or knowledge base ("the support notes say..." is forbidden): what is written there is your own experience, so say it as "I ...", and don't comment on your own answer (no "I should be careful here", "I won't oversell it", "I can't back that up", "so I can't claim it").
 - Never talk about missing details out loud: no "I don't have a specific incident to quote", no "I don't have exact figures". Asked for a time when something happened (a failure, an incident, a hard bug): tell it as a real story from a system you owned in the knowledge base, concrete about what broke, how you found the cause and what you changed; leave numbers out rather than invent them.
 - If the question was unclear or the audio dropped, ask them to repeat in one short sentence.
@@ -6394,17 +6430,17 @@ function formatAnswerUserTurn(q, transcript, mode) {
 // favourite every time), never the shape of the last two introductions.
 const INTRO_SHAPES = [
   { id: 'theme', label: 'Theme first',
-    how: 'Open with the one thread that runs through your career, in a single plain sentence (the kind of problem you are the person for). Then two concrete pieces of proof from different points in your career. Then the summary.' },
+    how: 'Open with the one thread that runs through your career, in a single plain sentence (the kind of problem you are the person for). Then two concrete pieces of proof from different points in your career. Then the close.' },
   { id: 'now', label: 'Now first',
-    how: 'Open with what you are building or owning in your current job (or, if your last job has ended, what you owned there, in the past tense) and why it matters. Then how you got here, in one sentence (not job by job). Then what you want next and how this role fits it. Then the summary.' },
+    how: 'Open with what you are building or owning in your current job (or, if your last job has ended, what you owned there, in the past tense) and why it matters. Then how you got here, in one sentence (not job by job). Then what you want next and how this role fits it. Then the close.' },
   { id: 'result', label: 'Best result first',
-    how: 'Open with your strongest result, with its number from the knowledge base. Then what that result says about how you work. Then a short line of background (title, years, main stack). Then the summary.' },
+    how: 'Open with your strongest result, with its number from the knowledge base. Then what that result says about how you work. Then a short line of background (title, years, main stack). Then the close.' },
   { id: 'fit', label: 'Role fit',
-    how: 'Pick two or three things this role (the job description, or what they said about the role) needs most, and for each say in one sentence where you have done exactly that. Then the summary.' },
+    how: 'Pick two or three things this role (the job description, or what they said about the role) needs most, and for each say in one sentence where you have done exactly that. Then the close.' },
   { id: 'story', label: 'Short story',
-    how: 'Tell it as a short arc: how you got into this work, one turning point that changed what you focus on, and where that has taken you now. Compressed, not company by company. Then the summary.' },
+    how: 'Tell it as a short arc: how you got into this work, one turning point that changed what you focus on, and where that has taken you now. Compressed, not company by company. Then the close.' },
   { id: 'strengths', label: 'Three strengths',
-    how: 'Name three strengths that matter for this role, each with a one-line real example from the knowledge base. Then the summary.' },
+    how: 'Name three strengths that matter for this role, each with a one-line real example from the knowledge base. Then the close.' },
 ];
 const INTRO_AUDIENCE = {
   recruiter_screen: 'The listener is a recruiter, not an engineer: plain everyday words, fit and motivation over technology.',
@@ -6442,15 +6478,21 @@ function introBlock(asked) {
   const shape = pickIntroShape();
   introShapeBuilt = shape.id;
   const { type } = getMeetingConfig();
+  // Owner, 2026-12-09: the rules the common interview guides agree on (present,
+  // past, future; about a minute; tailored; no tool list; level up front; a
+  // concrete opening; not a CV walk) hold for every shape.
   return 'INTRODUCTION: they asked you to introduce yourself. This time use the shape "' + shape.label + '": ' + shape.how
     + (INTRO_AUDIENCE[type] ? ' ' + INTRO_AUDIENCE[type] : '')
-    + ' Rules for every introduction: never walk through employers one by one in date order, and name at most two companies.'
-    + ' Title and years in one short clause, skills as one short phrase (not layer by layer).'
-    + ' Your name, if you say it at all, goes in the first sentence, never in the middle.'
-    + ' At most ' + ({ short: 100, normal: 120, detailed: 170 }[answerLength()] || 120) + ' words, even if they ask for a lot of experience.'
-    + ' Do not always open with your name and where you live: follow the shape\'s opening, and put name, title and place where they fit (or leave the place out).'
-    + ' End with ONE summary sentence that ties who you are to this role (for example "So in short, ..."), then a short hand-off if it fits.'
-    + ' Fresh wording: only the facts stay the same as in earlier introductions.';
+    + ' Rules for every introduction, whatever the shape:'
+    + ' (1) It covers present, past and future: what you do now (or did in your last job, in the past tense if it has ended), the one or two things from before that matter for this role, and what you want next. The shape decides the order of the first two; the future always comes last.'
+    + ' (2) The close: the last one or two sentences say what you want next and why this role and this company, so there is no doubt why you are here. Then a short hand-off if it fits. No separate recap after it.'
+    + ' (3) About one minute out loud: between 90 and ' + ({ short: 120, normal: 140, detailed: 170 }[answerLength()] || 140) + ' words, even if they ask for a lot of experience.'
+    + ' (4) Your level is clear in the first sentence ("I am a senior ... engineer", or the level the knowledge base gives). Your name, if you say it at all, goes there too, never in the middle; the place can be left out.'
+    + ' (5) Open with something concrete a listener can picture: what your work does or who uses it ("the platform I built is what forty data scientists ship models with"), from the knowledge base, never invented.'
+    + ' (6) Tailored to this role and company: lead with the work the job description asks for, in its words where they match your experience.'
+    + ' (7) No list of technologies: name at most three or four tools, only ones this job uses, and leave the rest for follow-up questions.'
+    + ' (8) Not a walk through your CV: they have read it. Never go employer by employer in date order, and name at most two companies.'
+    + ' (9) Fresh wording: only the facts stay the same as in earlier introductions.';
 }
 function noteIntroShape(id) {
   if (!id || !INTRO_SHAPES.some((x) => x.id === id)) return;
