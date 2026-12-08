@@ -41,7 +41,8 @@
       "license.js",
       "ace-online.js",
       "license-public.key",
-      "webm-finalize.js"
+      "webm-finalize.js",
+      "doc-worker.js"
     ],
     "directories": {
       "output": "dist"
