@@ -5,8 +5,9 @@
 // sends each one to this page, which applies it to the field. The key events
 // the page's own handlers listen for (Enter to send, Esc to close, Ctrl+Enter…)
 // are dispatched first; unless one of them handles the key, the field is
-// edited the way the browser would. Esc, sending the text, or a click on
-// anything that is not a text field gives the keyboard back.
+// edited the way the browser would. Esc, or a click on anything that is not a
+// text field (or its send button), gives the keyboard back. Sending keeps it:
+// the next message can be typed right away (owner, 2026-12-17).
 // Loaded by index.html and sticky.html, before the page's own scripts.
 (function () {
   "use strict";
@@ -92,17 +93,15 @@
     tt.release().catch(() => {});
   }
 
-  // While typing goes to a field: if it disappears, or the page empties it
-  // (the text was sent), the typing is over.
+  // While typing goes to a field: if it disappears, the typing is over. Being
+  // emptied (the text was sent) is not: the keys stay for the next message.
   function startWatch() {
     stopWatch();
     watchTimer = setInterval(() => {
       const el = engaged;
       if (!el) { stopWatch(); return; }
       if (!isTextField(el) || !shown(el)) { release(); return; }
-      const v = valueOf(el);
-      if (lastValue && lastValue.trim() && !v.trim()) { release(); return; }
-      lastValue = v;
+      lastValue = valueOf(el);
     }, 250);
   }
   function stopWatch() {
@@ -118,10 +117,19 @@
   document.addEventListener("mousedown", (e) => {
     if (!enabled || realFocus) return;
     try { capsLock = e.getModifierState("CapsLock"); } catch {}
-    const field = textFieldAt(e.target);
+    const field = textFieldAt(e.target) || sendButtonField(e.target);
     if (field) { engage(field); return; }
     release();
   }, true);
+
+  // A send button names its field (data-tt-field="<id>"): clicking it keeps,
+  // or takes, the keyboard for that field, so typing goes on after the send.
+  function sendButtonField(target) {
+    const btn = target && target.closest ? target.closest("[data-tt-field]") : null;
+    if (!btn) return null;
+    const el = document.getElementById(btn.getAttribute("data-tt-field"));
+    return isTextField(el) && shown(el) ? el : null;
+  }
 
   // Text selected with the mouse outside a field: the next Ctrl+C (for a few
   // seconds) copies it, since Ctrl+C itself goes to the focused app.
@@ -220,7 +228,6 @@
     const ch = charOf(k);
     const key = ch !== null ? ch : keyNameOf(k);
     const code = codeOf(k);
-    const before = valueOf(el);
     const down = fireKey(el, "keydown", key, code, k);
     if (!down.defaultPrevented) await defaultAction(el, key, ch, k);
     const upTarget = isTextField(document.activeElement) ? document.activeElement : el;
@@ -228,14 +235,7 @@
 
     if (key === "Escape") { release(); return; }
     if (engaged !== el) return;
-    // Enter handled by the page (it sends): leave lastValue as it was so the
-    // watch notices the field being emptied, now or after an await.
-    if (key === "Enter" && down.defaultPrevented) {
-      lastValue = before;
-      if (before.trim() && !valueOf(el).trim()) release();
-    } else {
-      lastValue = valueOf(el);
-    }
+    lastValue = valueOf(el);
   }
 
   async function defaultAction(el, key, ch, k) {
