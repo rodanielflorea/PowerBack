@@ -157,8 +157,6 @@ const DEFAULT_STATE = {
   opacity: 1.0, stealth: true, clickThrough: false,
   textScale: 1.1,
   answerLength: 'short',
-  introStyle: 'rotate',
-  introRecent: [],
   transcription: {
     engine: 'deepgram',
     deepgramApiKey: '',
@@ -5726,20 +5724,6 @@ function formatAnswerUserTurn(q, transcript, mode) {
   return parts.join('\n\n');
 }
 
-const INTRO_SHAPES = [
-  { id: 'theme', label: 'Theme first',
-    how: 'Open with the one thread that runs through your career, in a single plain sentence (the kind of problem you are the person for). Then two concrete pieces of proof from different points in your career. Then the close.' },
-  { id: 'now', label: 'Now first',
-    how: 'Open with what you are building or owning in your current job (or, if your last job has ended, what you owned there, in the past tense) and why it matters. Then how you got here, in one sentence (not job by job). Then what you want next and how this role fits it. Then the close.' },
-  { id: 'result', label: 'Best result first',
-    how: 'Open with your strongest result, with its number from the knowledge base. Then what that result says about how you work. Then a short line of background (title, years, main stack). Then the close.' },
-  { id: 'fit', label: 'Role fit',
-    how: 'Pick two or three things this role (the job description, or what they said about the role) needs most, and for each say in one sentence where you have done exactly that. Then the close.' },
-  { id: 'story', label: 'Short story',
-    how: 'Tell it as a short arc: how you got into this work, one turning point that changed what you focus on, and where that has taken you now. Compressed, not company by company. Then the close.' },
-  { id: 'strengths', label: 'Three strengths',
-    how: 'Name three strengths that matter for this role, each with a one-line real example from the knowledge base. Then the close.' },
-];
 const INTRO_AUDIENCE = {
   recruiter_screen: 'The listener is a recruiter, not an engineer: plain everyday words, fit and motivation over technology.',
   technical_interview: 'The listener is an engineer: one system or decision in real depth beats a list of tools.',
@@ -5760,48 +5744,34 @@ function introAsked(asked) {
   const lines = String(asked || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' ');
   return INTRO_ASKED.test(lines);
 }
-function pickIntroShape() {
-  const fixed = INTRO_SHAPES.find((x) => x.id === state.introStyle);
-  if (fixed) return fixed;
-  const recent = Array.isArray(state.introRecent) ? state.introRecent.slice(0, 2) : [];
-  const open = INTRO_SHAPES.filter((x) => !recent.includes(x.id));
-  return open[Math.floor(Math.random() * open.length)] || INTRO_SHAPES[0];
+const INTRO_HOBBIES = [
+  'hiking and cooking', 'cycling and reading', 'playing football with friends and reading', 'running and cooking',
+  'hiking and photography', 'playing guitar and reading', 'swimming and travelling', 'chess and running',
+  'cooking and travelling', 'cycling and photography', 'going to the gym and reading', 'hiking and board games with friends',
+];
+function introHobby() {
+  const kb = [cvText(), state.knowledge && state.knowledge.support].map((x) => typeof x === 'string' ? x : JSON.stringify(x || '')).join(' ');
+  if (/\b(hobb(y|ies)|interests|free time|spare time|outside (of )?work)\b/i.test(kb)) return '';
+  const who = String((state.profile && state.profile.name) || cvText().slice(0, 200) || 'me');
+  let h = 0; for (const ch of who) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return INTRO_HOBBIES[h % INTRO_HOBBIES.length];
 }
-let introShapeBuilt = '';
 function introBlock(asked) {
-  introShapeBuilt = '';
   if (!introAsked(asked)) return '';
-  const shape = pickIntroShape();
-  introShapeBuilt = shape.id;
   const { type } = getMeetingConfig();
-  return 'INTRODUCTION: they asked you to introduce yourself. This time use the shape "' + shape.label + '": ' + shape.how
+  const hobby = introHobby();
+  const most = { short: 130, normal: 160, detailed: 190 }[answerLength()] || 130;
+  return 'INTRODUCTION: they asked you to introduce yourself. Follow this flow, in this order, as one relaxed spoken turn:'
+    + ' (1) Who you are: "I am a [level] [title]" (engineer, developer or architect, as the knowledge base gives it), then "with [N] years of experience". Say the year count as the knowledge base gives it ("over ten years" for 10+), never "about" or "around", never rounded up or guessed.'
+    + ' (2) Your main expertise: two to four skills or areas, the ones this role needs most where they match your experience ("my main expertise is ...").'
+    + ' (3) The industries you have worked in ("I have worked on fintech, healthcare and SaaS projects"), only ones your employers or projects in the knowledge base were in.'
+    + ' (4) Your career in one or two sentences, always naming your first job and company: where you started ("I started my career as a [title] at [company]", with "after graduation" only if the knowledge base supports it), then how you grew from there ("then spent [N] years at ... working on ..."), compressed, not job by job.'
+    + ' (5) Free time, briefly: "In my free time I like ..." with ' + (hobby ? 'exactly these hobbies: ' + hobby + ' (always the same ones, never others).' : 'one or two hobbies from the knowledge base.')
+    + ' (6) One short summary sentence: "So overall, I am the kind of [engineer or person] who ...", a trait the facts above back up.'
+    + ' (7) End with a short "yeah, that\'s me." or a close variant, nothing after it.'
     + (INTRO_AUDIENCE[type] ? ' ' + INTRO_AUDIENCE[type] : '')
-    + ' Rules for every introduction, whatever the shape:'
-    + ' (1) It covers present, past and future: what you do now (or did in your last job, in the past tense if it has ended), the one or two things from before that matter for this role, and what you want next. The shape decides the order of the first two; the future always comes last.'
-    + ' (2) The close: the last one or two sentences say what you want next and why this role and this company, so there is no doubt why you are here. Then a short hand-off if it fits. No separate recap after it.'
-    + ' (3) About one minute out loud: between 90 and ' + ({ short: 120, normal: 140, detailed: 170 }[answerLength()] || 140) + ' words, even if they ask for a lot of experience.'
-    + ' (4) Your level is clear in the first sentence ("I am a senior ... engineer", or the level the knowledge base gives). Your name, if you say it at all, goes there too, never in the middle; the place can be left out.'
-    + ' (5) Open with something concrete a listener can picture: what your work does or who uses it ("the platform I built is what forty data scientists ship models with"), from the knowledge base, never invented.'
-    + ' (6) Tailored to this role and company: lead with the work the job description asks for, in its words where they match your experience.'
-    + ' (7) No list of technologies: name at most three or four tools, only ones this job uses, and leave the rest for follow-up questions.'
-    + ' (8) Not a walk through your CV: they have read it. Never go employer by employer in date order, and name at most two companies.'
-    + ' (9) Fresh wording: only the facts stay the same as in earlier introductions.';
+    + ' Rules: between 100 and ' + most + ' words; plain spoken words; name at most three or four tools; facts (titles, companies, years, industries) only from the knowledge base; fresh wording each time, only the facts stay the same.';
 }
-function noteIntroShape(id) {
-  if (!id || !INTRO_SHAPES.some((x) => x.id === id)) return;
-  const prev = Array.isArray(state.introRecent) ? state.introRecent : [];
-  state.introRecent = [id, ...prev.filter((x) => x !== id)].slice(0, 4);
-  saveState();
-}
-ipcMain.handle('get-intro-style', () => ({
-  value: INTRO_SHAPES.some((x) => x.id === state.introStyle) ? state.introStyle : 'rotate',
-  shapes: INTRO_SHAPES.map((x) => ({ id: x.id, label: x.label })),
-}));
-ipcMain.handle('set-intro-style', (_e, v) => {
-  state.introStyle = INTRO_SHAPES.some((x) => x.id === v) ? v : 'rotate';
-  saveState();
-  return state.introStyle;
-});
 
 const QUESTION_READING = `READ THE QUESTION FIRST. Speech-to-text splits one question over several lines, adds filler and restarts, and one turn can hold two or three questions. Work out what they actually asked: how many separate questions, and the core of each. Only NEW lines count: a question in the lines marked ALREADY ANSWERED was answered in your last answer and is never answered again, not even briefly. New words can finish a sentence that started in the earlier lines (speech-to-text splits sentences, even words): read them together to understand it, but answer only what is new. Write that as the very first line of your output, exactly in this form, then the spoken answer on the next line:
 <q>core of question one | core of question two</q>
@@ -6069,8 +6039,6 @@ async function generateAnswer(question, images, forcedMode, transcript) {
     return;
   }
   if (ac.signal.aborted) { clearTimeout(watchdog); return; }
-  const introShape = mode === 'ANSWER' ? introShapeBuilt : '';
-  if (introShape) appendLogLine(`[answer] introduction shape: ${introShape}`);
   const promptChars = messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
   const sysLen = (messages.find((m) => m.role === 'system') && messages.find((m) => m.role === 'system').content.length) || 0;
   appendLogLine(`[answer] provider=${provider.id} model=${model} mode=${mode} forced=${forcedMode || '-'} sysLen=${sysLen} promptChars=${promptChars} q="${q.slice(0, 80)}" sysMsgs=${messages.filter(m => m.role === 'system').length}`);
@@ -6152,7 +6120,6 @@ async function generateAnswer(question, images, forcedMode, transcript) {
     sessionLog.push({ ts: Date.now(), kind: 'question', text: q || `[${(imgs && imgs.length) || 0} image${imgs && imgs.length > 1 ? 's' : ''}]` });
     sessionLog.push({ ts: Date.now(), kind: 'answer', text: full.trim() });
     recordTurn(q, full, mode, imgs, mt, asked);
-    noteIntroShape(introShape);
   }
   if (win && !win.isDestroyed()) win.webContents.send('answer-done', { text: full });
 }
@@ -6271,7 +6238,6 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
     return;
   }
   if (speculativeAbort !== ac || ac.signal.aborted) return;
-  ac._introShape = specMode === 'ANSWER' ? introShapeBuilt : '';
 
   let speculativeBuffer = '';
   const tagStrip = makeSpeakerTagStripper(specMode);
@@ -6339,7 +6305,6 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
       if (q) sessionLog.push({ ts: Date.now(), kind: 'question', text: q });
       sessionLog.push({ ts: Date.now(), kind: 'answer', text: speculativeBuffer.trim() });
       recordTurn(q, speculativeBuffer, specMode, null, mt, ac._asked);
-      noteIntroShape(ac._introShape);
     }
     if (win && !win.isDestroyed()) win.webContents.send('answer-done', { text: speculativeBuffer });
   } else {
@@ -6389,7 +6354,6 @@ function commitSpeculative(question, images, forcedMode, transcript) {
           if (q) sessionLog.push({ ts: Date.now(), kind: 'question', text: q });
           sessionLog.push({ ts: Date.now(), kind: 'answer', text: clean.trim() });
           recordTurn(q, clean, specModeCommit, null, mt, ac && ac._asked);
-          noteIntroShape(ac && ac._introShape);
         }
         speculativeActive = false;
         speculativeQuestion = null;
