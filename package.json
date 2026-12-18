@@ -1,6 +1,6 @@
 {
   "name": "ace",
-  "version": "2.7.36",
+  "version": "2.7.37",
   "description": "Answer Coaching Engine",
   "main": "main.js",
   "scripts": {
