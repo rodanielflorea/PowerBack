@@ -2900,7 +2900,16 @@ function registerHotkeys() {
   if (win) win.webContents.send('hotkeys-changed', { current: { ...state.hotkeys }, failures: { ...hotkeyFailures } });
 }
 
-const UPDATE_CHECK_MS = 3 * 60 * 60 * 1000;
+const UPDATE_CHECK_MS = 30 * 60 * 1000;
+const AUTO_UPDATE = process.platform === 'win32';
+const AUTO_INSTALL_IDLE_MS = 2 * 60 * 1000;
+const AUTO_INSTALL_NOTICE_MS = 15 * 1000;
+let autoDownloading = false;
+let autoIdleSince = 0;
+let autoInstallTimer = null;
+function sendUpdateNotice(n) {
+  if (win && !win.isDestroyed() && !win.webContents.isLoading()) win.webContents.send('update-notice', n);
+}
 let updateReady = false;
 let updateOffer = null;
 let updateVersion = '';
@@ -2926,7 +2935,7 @@ function sendUpdateState() {
 function setupAutoUpdater() {
   if (!autoUpdater) return;
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.autoInstallOnAppQuit = AUTO_UPDATE;
   autoUpdater.logger = null;
   try { autoUpdater.netSession.setProxy({ mode: 'direct' }).catch(() => {}); } catch {}
   try { autoUpdater.setFeedURL({ provider: 'generic', url: aceOnline.updateFeedUrl }); } catch {}
@@ -2937,6 +2946,14 @@ function setupAutoUpdater() {
     updateAsked = false;
     updateQuiet = false;
     if (updateBusy || updateOffer) return;
+    if (AUTO_UPDATE && canAutoUpdate()) {
+      if (autoDownloading || (updateReady && updateVersion === String(info?.version || ''))) return;
+      autoDownloading = true;
+      updateVersion = String(info?.version || '');
+      appendLogLine('[update] v' + updateVersion + ' downloading in the background');
+      autoUpdater.downloadUpdate().catch(() => {});
+      return;
+    }
     if (!byHand && (quiet || updateDeclined || inSession())) return;
     updateOffer = { version: String(info?.version || ''), current: app.getVersion(), platform: process.platform };
     sendUpdateState();
@@ -2952,8 +2969,16 @@ function setupAutoUpdater() {
   });
   autoUpdater.on('update-downloaded', (info) => {
     updateReady = true;
+    autoDownloading = false;
     updaterStatus({ state: 'downloaded', version: info?.version, busy: updateBusy });
-    if (!updateBusy) return;
+    if (!updateBusy) {
+      if (AUTO_UPDATE) {
+        autoIdleSince = 0;
+        state.updatedFrom = app.getVersion();
+        saveState();
+      }
+      return;
+    }
     updateInstallTimer = setTimeout(() => {
       updateInstallTimer = null;
       if (installDownloadedUpdate(false)) return;
@@ -2974,9 +2999,11 @@ function setupAutoUpdater() {
       return;
     }
     updateBusy = false;
+    autoDownloading = false;
     updaterStatus({ state: 'error', message });
   });
   if (!canAutoUpdate()) return;
+  if (AUTO_UPDATE) setInterval(autoInstallWhenIdle, 30 * 1000);
   let retries = 0, retryTimer = null;
   const check = (fresh, quiet) => {
     if (fresh) retries = 0;
@@ -2988,12 +3015,48 @@ function setupAutoUpdater() {
       retryTimer = setTimeout(() => { retryTimer = null; check(false, quiet); }, 60 * 1000 * ++retries);
     });
   };
+  noteUpdatedVersion();
   if (win && !win.isDestroyed()) {
     if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(() => check(true), 1000));
     else setTimeout(() => check(true), 1000);
     win.webContents.on('did-finish-load', () => setTimeout(sendUpdateState, 300));
   }
   setInterval(() => { if (!updateBusy) check(true, true); }, UPDATE_CHECK_MS);
+}
+
+function autoInstallWhenIdle() {
+  if (!updateReady || updateBusy || autoInstallTimer) return;
+  if (inSession()) { autoIdleSince = 0; return; }
+  if (!autoIdleSince) { autoIdleSince = Date.now(); return; }
+  if (Date.now() - autoIdleSince < AUTO_INSTALL_IDLE_MS) return;
+  appendLogLine('[update] v' + updateVersion + ' installs in ' + AUTO_INSTALL_NOTICE_MS / 1000 + ' s (not in a call)');
+  sendUpdateNotice({ state: 'installing-soon', version: updateVersion, seconds: AUTO_INSTALL_NOTICE_MS / 1000 });
+  autoInstallTimer = setTimeout(() => {
+    autoInstallTimer = null;
+    if (inSession()) {
+      autoIdleSince = 0;
+      appendLogLine('[update] install put off: a call started');
+      sendUpdateNotice({ state: 'put-off', version: updateVersion });
+      return;
+    }
+    state.updatedFrom = app.getVersion();
+    saveState();
+    if (!installDownloadedUpdate(false)) {
+      appendLogLine('[update] the installer could not be started; trying again later');
+      autoIdleSince = 0;
+    }
+  }, AUTO_INSTALL_NOTICE_MS);
+}
+function noteUpdatedVersion() {
+  const from = state.updatedFrom;
+  if (!from) return;
+  delete state.updatedFrom;
+  saveState();
+  if (from === app.getVersion()) return;
+  appendLogLine('[update] updated from v' + from + ' to v' + app.getVersion());
+  const send = () => sendUpdateNotice({ state: 'updated', version: app.getVersion(), from });
+  if (win && !win.isDestroyed() && win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(send, 1500));
+  else setTimeout(send, 1500);
 }
 
 function installDownloadedUpdate(silent) {
