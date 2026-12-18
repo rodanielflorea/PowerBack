@@ -367,11 +367,15 @@ function xaiChatBody(model, messages, { stream, maxTokens }) {
   return body;
 }
 
-function openrouterChatBody(model, messages, { stream, maxTokens, lowReasoning, purpose }) {
+const OPENROUTER_THINKING_ROOM = 2048;
+function openrouterChatBody(model, messages, { stream, maxTokens, lowReasoning, purpose, effort }) {
   const body = { model, messages, stream: !!stream };
-  if (maxTokens) body.max_tokens = maxTokens;
-  if (lowReasoning) body.reasoning = { effort: purpose === 'code' ? 'medium' : 'low', exclude: true };
+  if (maxTokens) body.max_tokens = maxTokens + OPENROUTER_THINKING_ROOM;
+  if (lowReasoning) body.reasoning = { effort: effort || (purpose === 'code' ? 'medium' : 'low'), exclude: true };
   return body;
+}
+function openrouterNoThinking(model, purpose) {
+  return purpose !== 'code' && /claude-haiku/i.test(String(model || ''));
 }
 
 function streamAttempts(p, model, messages, { maxTokens, convId, purpose } = {}) {
@@ -402,6 +406,9 @@ function streamAttempts(p, model, messages, { maxTokens, convId, purpose } = {})
   }
   if (p.id === 'openrouter') {
     return [
+      ...(openrouterNoThinking(model, purpose)
+        ? [{ url: p.chatUrl, body: openrouterChatBody(model, messages, { stream: true, maxTokens: cap, lowReasoning: true, purpose, effort: 'none' }), takeDelta: deltaFromOpenAi, onlyIf400: true }]
+        : []),
       { url: p.chatUrl, body: openrouterChatBody(model, messages, { stream: true, maxTokens: cap, lowReasoning: true, purpose }), takeDelta: deltaFromOpenAi },
       { url: p.chatUrl, body: openrouterChatBody(model, messages, { stream: true, maxTokens: cap }), takeDelta: deltaFromOpenAi },
     ];

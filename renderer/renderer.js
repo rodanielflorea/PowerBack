@@ -3421,6 +3421,7 @@ function submitComposer() {
   composerInput.value = "";
   clearAttachedImages();
   syncSendEnabled();
+  try { composerInput.focus({ preventScroll: true }); } catch {}
 }
 
 if (getAnswerBtn) getAnswerBtn.addEventListener("click", (e) => {
@@ -7747,6 +7748,7 @@ async function supporterAskAI() {
   const sent = await window.api.remoteSubmit(manualMode, text).catch(() => false);
   if (!sent) { toast("Not connected to them.", "err"); return; }
   if (composerInput && text) composerInput.value = "";
+  try { composerInput && composerInput.focus({ preventScroll: true }); } catch {}
   const imgs = typeof attachedImages !== "undefined" ? attachedImages.slice() : [];
   if (imgs.length) {
     clearAttachedImages();

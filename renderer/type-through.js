@@ -83,9 +83,7 @@
       const el = engaged;
       if (!el) { stopWatch(); return; }
       if (!isTextField(el) || !shown(el)) { release(); return; }
-      const v = valueOf(el);
-      if (lastValue && lastValue.trim() && !v.trim()) { release(); return; }
-      lastValue = v;
+      lastValue = valueOf(el);
     }, 250);
   }
   function stopWatch() {
@@ -95,10 +93,17 @@
   document.addEventListener("mousedown", (e) => {
     if (!enabled || realFocus) return;
     try { capsLock = e.getModifierState("CapsLock"); } catch {}
-    const field = textFieldAt(e.target);
+    const field = textFieldAt(e.target) || sendButtonField(e.target);
     if (field) { engage(field); return; }
     release();
   }, true);
+
+  function sendButtonField(target) {
+    const btn = target && target.closest ? target.closest("[data-tt-field]") : null;
+    if (!btn) return null;
+    const el = document.getElementById(btn.getAttribute("data-tt-field"));
+    return isTextField(el) && shown(el) ? el : null;
+  }
 
   document.addEventListener("mouseup", () => {
     if (!enabled || realFocus || engaged) return;
@@ -187,7 +192,6 @@
     const ch = charOf(k);
     const key = ch !== null ? ch : keyNameOf(k);
     const code = codeOf(k);
-    const before = valueOf(el);
     const down = fireKey(el, "keydown", key, code, k);
     if (!down.defaultPrevented) await defaultAction(el, key, ch, k);
     const upTarget = isTextField(document.activeElement) ? document.activeElement : el;
@@ -195,12 +199,7 @@
 
     if (key === "Escape") { release(); return; }
     if (engaged !== el) return;
-    if (key === "Enter" && down.defaultPrevented) {
-      lastValue = before;
-      if (before.trim() && !valueOf(el).trim()) release();
-    } else {
-      lastValue = valueOf(el);
-    }
+    lastValue = valueOf(el);
   }
 
   async function defaultAction(el, key, ch, k) {

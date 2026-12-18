@@ -5573,6 +5573,7 @@ function assembleStaticSystem(mode) {
     }
     staticParts.push(meetingStanceBlock());
     staticParts.push(VARIETY_RULES);
+    if (getMeetingConfig().kind !== 'team') staticParts.push(DEPTH_RULES);
   }
 
   if (mode === 'DIAGRAM') {
@@ -5653,6 +5654,8 @@ function formatAnswerUserTurn(q, transcript, mode) {
   }
   const earlier = earlierAnswersBlock(ask || freshText);
   if (earlier) parts.push(earlier);
+  const worn = wornPhrasesBlock();
+  if (worn) parts.push(worn);
   const intro = introBlock(ask || freshText);
   if (intro) parts.push(intro);
   parts.push('Today is ' + new Date().toDateString() + '.');
@@ -5770,6 +5773,15 @@ ipcMain.handle('set-answer-length', (_e, v) => {
 
 const VARIETY_RULES = `SAY IT FRESH EVERY TIME. The knowledge base is facts, not sentences to reuse. Never copy a sentence or a distinctive phrase from the CV, job description or support notes; tell the same facts in new words each time. When it holds several projects, roles or examples that fit the question, don't lead with the same one every time: pick the one that fits this question best, and if you already used it in this call or it appears under EARLIER CALLS, pick another fitting one or another angle of it (a different problem, decision, number or lesson). Vary how you start, the order you tell things in, and the detail you lead with. The facts stay true and consistent: only the telling changes.`;
 
+const DEPTH_RULES = `GO DEEPER THAN THE CV. A line in the CV is a short summary of months of real work: its words are a label, not the answer. Don't answer by reciting the CV's own words and word pairings, and don't say again a phrase you already used in this call. Unpack the work behind the line, in your own words, the way the engineer who did it talks about it:
+- how it worked: the concrete parts, steps, settings, patterns and checks, at the level of detail an interviewer in this field expects;
+- why it was done that way: what was wrong before, the trade-off, the option you turned down;
+- what was hard or went wrong, and what you changed because of it;
+- who you worked with and how, concretely.
+Pick one or two of these per answer (not all), and not the same angle as your earlier answers on that work. These details can go beyond what is written, as long as they are what someone in that role, with that stack, would really have done, and they agree with the knowledge base and with what you already said. Richer means more specific, not longer: stay within LENGTH.
+Still never made up: employers, titles, dates, year counts, numbers and metrics, results, and tools outside the stack in the knowledge base (the parts and features of a listed tool are fine to name).
+A detail of your own project that the knowledge base doesn't state (the hosting model, a library, the setup): give the most likely one for that stack, plainly, as someone who was there. Never "I'm not sure", "I'd need to check" or "I'd have to double check" about your own work.`;
+
 const EARLIER_STOP = new Set(('a an the and or but if then so to of in on for with at by from as is are was were be been being do does did have has had '
   + 'you your yours i me my we our us it its this that these those what which who whom how why when where can could would should will just about '
   + 'into over more most some any all not no yes there their they them he she his her than too very also really like kind sort okay ok yeah '
@@ -5806,6 +5818,45 @@ function earlierAnswersBlock(asked) {
   return 'EARLIER CALLS: in earlier calls you already answered similar questions like this (the start of each answer below). This time, tell it differently: '
     + '(1) lead with a different project, story or example when the knowledge base has another one that fits; if the same one is the only good fit, lead with a different part of it (another decision, problem, number or lesson); '
     + '(2) do not reuse their sentences or their opening after the direct answer; (3) keep every fact true and consistent with them.\n' + lines.join('\n');
+}
+
+function wornGrams(text) {
+  const w = String(text || '').toLowerCase().replace(/[’']/g, '').match(/[a-z0-9][a-z0-9+#.-]*[a-z0-9+#]|[a-z0-9]/g) || [];
+  const out = new Set();
+  for (let i = 0; i + 3 <= w.length; i++) {
+    const g = w.slice(i, i + 3);
+    if (EARLIER_STOP.has(g[0]) || EARLIER_STOP.has(g[2])) continue;
+    if (g.filter((x) => !EARLIER_STOP.has(x) && x.length > 2).length < 2) continue;
+    out.add(g.join(' '));
+  }
+  return out;
+}
+function wornPhrasesBlock() {
+  if (getMeetingConfig().kind === 'team') return '';
+  const s = currentSession();
+  const answers = ((s && s.turns) || []).filter((t) => t && t.kind === 'qa' && (!t.mode || t.mode === 'ANSWER') && t.a).slice(-12).map((t) => t.a);
+  if (!answers.length) return '';
+  const k = state.knowledge || {};
+  const kbText = ['cv', 'jd', 'support'].flatMap((n) => (k[n] || []).map((i) => (i && i.text) || '')).join('\n');
+  const caps = new Map();
+  for (const m of kbText.match(/[A-Za-z][A-Za-z0-9+#.-]*/g) || []) {
+    const lw = m.toLowerCase(); const c = caps.get(lw) || [0, 0];
+    c[/^[A-Z]/.test(m) ? 0 : 1]++; caps.set(lw, c);
+  }
+  const isName = (x) => { const c = caps.get(x); return !!c && c[0] > c[1]; };
+  const kb = wornGrams(kbText);
+  const count = new Map();
+  for (const a of answers) for (const g of wornGrams(a)) count.set(g, (count.get(g) || 0) + 1);
+  const worn = [...count]
+    .filter(([g, n]) => (n >= 2 || kb.has(g)) && !g.split(' ').filter((x) => !EARLIER_STOP.has(x)).every(isName))
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, 15)
+    .map(([g]) => g);
+  if (!worn.length) return '';
+  appendLogLine(`[answer] worn phrases to avoid: ${worn.length}`);
+  return 'WORN PHRASES: your answers in this call already used these word groups (most are the CV\'s own wording). Do not use them again, '
+    + 'not even lightly reworded. When the same work comes up, tell it through a different, more specific detail instead (how it worked, a step, a problem, a decision), '
+    + 'not a synonym swap. Names of tools, employers and places can still be said.\n' + worn.map((g) => '- "' + g + '"').join('\n');
 }
 
 const latency = { speechEnd: 0, finalAt: 0, pauseAt: 0, uttEndAt: 0, specStart: 0, specFirst: 0, pending: null };
@@ -5858,7 +5909,7 @@ function spokenSanitize(text, mode) {
   if (spoken) {
     s = s.replace(/\s*--+\s*/g, ', ');
     s = s.replace(/\s+,/g, ',');
-    s = s.replace(/,(?=\S)/g, ', ');
+    s = s.replace(/,(?=[^\s\d])|(?<!\d),(?=\d)/g, ', ');
     s = s.replace(/[ \t]{2,}/g, ' ');
   }
   return s;
@@ -5931,6 +5982,7 @@ async function generateAnswer(question, images, forcedMode, transcript) {
     return;
   }
   if (answerAbort) { try { answerAbort.abort(); } catch {} answerAbort = null; }
+  dropSpeculative();
   const ac = new AbortController();
   answerAbort = ac;
   const watchdog = setTimeout(() => { ac._timedOut = true; try { ac.abort(); } catch {} }, 25000);
@@ -5943,7 +5995,17 @@ async function generateAnswer(question, images, forcedMode, transcript) {
   const sendAt = Date.now();
   if (win && !win.isDestroyed()) win.webContents.send('answer-start', { question: displayQ, hasImage: !!imgs, mode });
 
-  const messages = await buildAnswerMessages(q, imgs, mode, mt);
+  let messages;
+  try {
+    messages = await buildAnswerMessages(q, imgs, mode, mt);
+  } catch (e) {
+    clearTimeout(watchdog);
+    if (answerAbort === ac) answerAbort = null;
+    appendLogLine(`[answer] could not build the request: ${(e && e.message) || e}`);
+    if (win && !win.isDestroyed()) win.webContents.send('answer-error', 'Could not prepare the answer — press ↻ to try again.');
+    return;
+  }
+  if (ac.signal.aborted) { clearTimeout(watchdog); return; }
   const introShape = mode === 'ANSWER' ? introShapeBuilt : '';
   if (introShape) appendLogLine(`[answer] introduction shape: ${introShape}`);
   const promptChars = messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
@@ -6018,6 +6080,11 @@ async function generateAnswer(question, images, forcedMode, transcript) {
   }
   clearTimeout(watchdog);
   answerAbort = null;
+  if (!full.trim() && !ac.signal.aborted) {
+    appendLogLine(`[answer] empty answer from ${provider.id} ${model}`);
+    if (win && !win.isDestroyed()) win.webContents.send('answer-error', `${provider.label} sent back no answer — press ↻ to try again.`);
+    return;
+  }
   if (full.trim()) {
     sessionLog.push({ ts: Date.now(), kind: 'question', text: q || `[${(imgs && imgs.length) || 0} image${imgs && imgs.length > 1 ? 's' : ''}]` });
     sessionLog.push({ ts: Date.now(), kind: 'answer', text: full.trim() });
@@ -6122,6 +6189,8 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
   ac._buffer = '';
   ac._flushed = false;
   ac._transcript = mt;
+  ac._question = q;
+  ac._forced = forcedMode;
 
   const specMode = resolveAnswerMode(forcedMode, q || mt);
   const model = getAnswerModel(provider.id, specMode);
@@ -6130,7 +6199,15 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
   latencyMark('specStart');
   latency.specFirst = 0;
 
-  const messages = await buildAnswerMessages(q, null, specMode, mt);
+  let messages;
+  try { messages = await buildAnswerMessages(q, null, specMode, mt); } catch (e) {
+    if (speculativeAbort !== ac) return;
+    const committed = speculativeCommitted && ac._flushed;
+    speculativeCommitted = false; speculativeActive = false; speculativeAbort = null; speculativeQuestion = null;
+    if (committed) generateAnswer(q, null, forcedMode, mt);
+    return;
+  }
+  if (speculativeAbort !== ac || ac.signal.aborted) return;
   ac._introShape = specMode === 'ANSWER' ? introShapeBuilt : '';
 
   let speculativeBuffer = '';
@@ -6168,22 +6245,33 @@ async function startSpeculative(question, forcedMode, transcript, latest) {
       if (speculativeCommitted && ac._flushed && win && !win.isDestroyed()) win.webContents.send('answer-chunk', rest);
     }
   } catch (e) {
-    if (e.name === 'AbortError') {
-      if (speculativeCommitted && win && !win.isDestroyed()) {
-        win.webContents.send('answer-done', { text: speculativeBuffer });
-      }
-      speculativeCommitted = false;
+    clearTimeout(ac._commitTimer);
+    if (speculativeAbort !== ac) return;
+    const committed = speculativeCommitted && ac._flushed;
+    speculativeCommitted = false; speculativeActive = false; speculativeAbort = null; speculativeQuestion = null;
+    if (!committed) return;
+    if (e.name === 'AbortError' && !ac._timedOut) {
+      if (win && !win.isDestroyed()) win.webContents.send('answer-done', { text: speculativeBuffer });
       return;
     }
-    speculativeCommitted = false; speculativeActive = false; speculativeAbort = null;
+    appendLogLine(`[answer] early answer failed after send (${ac._timedOut ? 'no first word in time' : (e.status || e.message || e)}); ${speculativeBuffer.trim() ? 'kept what came' : 'answering again'}`);
+    if (!speculativeBuffer.trim()) { generateAnswer(ac._question, null, ac._forced, ac._transcript); return; }
+    if (win && !win.isDestroyed()) win.webContents.send('answer-done', { text: speculativeBuffer });
     return;
   }
+  clearTimeout(ac._commitTimer);
+  if (speculativeAbort !== ac) return;
 
   if (speculativeCommitted) {
     speculativeAbort = null;
     speculativeCommitted = false;
     speculativeActive = false;
     speculativeQuestion = null;
+    if (!speculativeBuffer.trim()) {
+      appendLogLine('[answer] early answer came back empty after send; answering again');
+      generateAnswer(q, null, forcedMode, mt);
+      return;
+    }
     if (speculativeBuffer.trim()) {
       if (q) sessionLog.push({ ts: Date.now(), kind: 'question', text: q });
       sessionLog.push({ ts: Date.now(), kind: 'answer', text: speculativeBuffer.trim() });
@@ -6207,9 +6295,17 @@ function commitSpeculative(question, images, forcedMode, transcript) {
   const hasImages = Array.isArray(images) && images.length > 0;
   const matchKey = q || mt;
 
-  if (!hasImages && speculativeQuestion && matchKey && normQuestion(speculativeQuestion) === normQuestion(matchKey) && (speculativeAbort || speculativeActive)) {
-    const ac = speculativeAbort;
-    const streamDone = (ac && ac._done) || !ac;
+  const live = speculativeAbort;
+  const usable = live && !(live._done && !String(live._buffer || '').trim());
+  if (!hasImages && usable && speculativeQuestion && matchKey && normQuestion(speculativeQuestion) === normQuestion(matchKey)) {
+    const ac = live;
+    const streamDone = !!ac._done;
+    if (!streamDone) {
+      clearTimeout(ac._commitTimer);
+      ac._commitTimer = setTimeout(() => {
+        if (speculativeAbort === ac && !String(ac._buffer || '').trim()) { ac._timedOut = true; try { ac.abort(); } catch {} }
+      }, 25000);
+    }
 
     if (win && !win.isDestroyed()) {
       const specModeCommit = (ac && ac._mode) || 'ANSWER';
@@ -6255,6 +6351,11 @@ ipcMain.handle('speculative-start', (_e, { question, forcedMode, transcript, lat
   startSpeculative(question, forcedMode, transcript, latest);
 });
 ipcMain.handle('speculative-commit', (_e, { question, images, forcedMode, transcript } = {}) => commitSpeculative(question, images, forcedMode, transcript));
+function dropSpeculative() {
+  const ac = speculativeAbort;
+  speculativeAbort = null; speculativeActive = false; speculativeQuestion = null; speculativeCommitted = false;
+  if (ac) { clearTimeout(ac._commitTimer); try { ac.abort(); } catch {} }
+}
 ipcMain.handle('speculative-cancel', () => {
   if (speculativeCommitted) return;
   if (speculativeAbort) { try { speculativeAbort.abort(); } catch {} speculativeAbort = null; }
@@ -6265,6 +6366,7 @@ ipcMain.handle('speculative-cancel', () => {
 
 ipcMain.handle('stop-answer', () => {
   if (answerAbort) { try { answerAbort.abort(); } catch {} answerAbort = null; }
+  if (speculativeCommitted) dropSpeculative();
 });
 ipcMain.handle('clear-answer-memory', () => {
   convoHistory = [];

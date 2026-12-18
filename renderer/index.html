@@ -892,7 +892,7 @@
           <button type="button" class="capture-btn" id="captureAreaBtn" title="Capture an area of the screen (Alt+S): drag over it and it is added to your question"><i data-icon="capture-area"></i></button>
           <button type="button" class="capture-btn" id="captureScreenBtn" title="Capture the whole screen (Alt+A): it is added to your question"><i data-icon="capture-screen"></i></button>
         </div>
-        <button id="getAnswerBtn" class="answer-send-btn" title="Get answer (Ctrl+Enter)" disabled><i data-icon="send"></i></button>
+        <button id="getAnswerBtn" data-tt-field="composerInput" class="answer-send-btn" title="Get answer (Ctrl+Enter)" disabled><i data-icon="send"></i></button>
       </div>
     </div>
   </section>
@@ -951,7 +951,7 @@
       <div class="chat-actions">
         <input type="file" id="chatFileInput" accept="image/*" hidden />
         <button class="chat-attach-btn" id="chatAttachBtn" title="Attach an image"><i data-icon="paperclip"></i></button>
-        <button class="chat-send-btn" id="chatSendBtn" title="Send (Enter; Shift+Enter for a new line)"><i data-icon="send"></i></button>
+        <button class="chat-send-btn" id="chatSendBtn" data-tt-field="chatInput" title="Send (Enter; Shift+Enter for a new line)"><i data-icon="send"></i></button>
       </div>
     </div>
     <div class="chat-drop-overlay" id="chatDropOverlay" hidden>
