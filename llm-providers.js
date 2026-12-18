@@ -400,11 +400,22 @@ function xaiChatBody(model, messages, { stream, maxTokens }) {
 // the least thinking, kept out of the stream, for a fast first token
 // (`enabled: false` is rejected by Claude: "reasoning is mandatory"); a model
 // that rejects the `reasoning` field gets the body without it (second attempt).
-function openrouterChatBody(model, messages, { stream, maxTokens, lowReasoning, purpose }) {
+// Thinking counts against max_tokens on OpenRouter. With the long interview
+// prompt, Claude Haiku 5.5 at "low" thought until the 700-token answer cap ran
+// out (finish_reason "length"): an empty or cut-off answer, seen 2026-12-17.
+// So thinking gets its own room on top of the answer's cap, and Haiku (which
+// OpenRouter lets run without thinking) is asked for none.
+const OPENROUTER_THINKING_ROOM = 2048;
+function openrouterChatBody(model, messages, { stream, maxTokens, lowReasoning, purpose, effort }) {
   const body = { model, messages, stream: !!stream };
-  if (maxTokens) body.max_tokens = maxTokens;
-  if (lowReasoning) body.reasoning = { effort: purpose === 'code' ? 'medium' : 'low', exclude: true };
+  if (maxTokens) body.max_tokens = maxTokens + OPENROUTER_THINKING_ROOM;
+  if (lowReasoning) body.reasoning = { effort: effort || (purpose === 'code' ? 'medium' : 'low'), exclude: true };
   return body;
+}
+// Models OpenRouter runs with no thinking at all (Sonnet and bigger refuse:
+// "Reasoning is mandatory for this endpoint").
+function openrouterNoThinking(model, purpose) {
+  return purpose !== 'code' && /claude-haiku/i.test(String(model || ''));
 }
 
 function streamAttempts(p, model, messages, { maxTokens, convId, purpose } = {}) {
@@ -436,6 +447,9 @@ function streamAttempts(p, model, messages, { maxTokens, convId, purpose } = {})
   }
   if (p.id === 'openrouter') {
     return [
+      ...(openrouterNoThinking(model, purpose)
+        ? [{ url: p.chatUrl, body: openrouterChatBody(model, messages, { stream: true, maxTokens: cap, lowReasoning: true, purpose, effort: 'none' }), takeDelta: deltaFromOpenAi, onlyIf400: true }]
+        : []),
       { url: p.chatUrl, body: openrouterChatBody(model, messages, { stream: true, maxTokens: cap, lowReasoning: true, purpose }), takeDelta: deltaFromOpenAi },
       { url: p.chatUrl, body: openrouterChatBody(model, messages, { stream: true, maxTokens: cap }), takeDelta: deltaFromOpenAi },
     ];
