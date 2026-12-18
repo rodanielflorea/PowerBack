@@ -1,5 +1,3 @@
-// Info widget: live local time (offline via Intl), plus weather + holidays
-// pushed from the main process (keyless wttr.in + date.nager.at).
 
 const elLoc      = document.getElementById('infoLoc');
 const elTime     = document.getElementById('infoTime');
@@ -9,7 +7,7 @@ const elWeather  = document.getElementById('infoWeather');
 const elHolidays = document.getElementById('infoHolidays');
 const elEvents   = document.getElementById('infoEvents');
 
-let _tz = null; // IANA timezone for the clock
+let _tz = null;
 
 function tickClock() {
   const now = new Date();
@@ -20,7 +18,6 @@ function tickClock() {
     elTime.textContent = new Intl.DateTimeFormat('en-GB', optsT).format(now);
     elDate.textContent = new Intl.DateTimeFormat('en-US', optsD).format(now);
   } catch {
-    // Invalid timezone → fall back to local machine time.
     elTime.textContent = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
     elDate.textContent = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).format(now);
   }
@@ -28,7 +25,6 @@ function tickClock() {
 setInterval(tickClock, 1000);
 tickClock();
 
-// Map wttr.in weatherCode / description to a simple emoji.
 function weatherEmoji(desc) {
   const d = (desc || '').toLowerCase();
   if (/(thunder|storm)/.test(d)) return '⛈️';
@@ -52,7 +48,6 @@ function renderWeather(w) {
     '<div class="info-weather-desc">' + [w.feelsC != null ? 'feels ' + w.feelsC + '°' : '', w.humidity != null ? w.humidity + '% RH' : ''].filter(Boolean).join(' · ') + '</div>';
 }
 
-// The salary expectation from the materials step: { amount, currency, period }.
 function renderSalary(sal) {
   const box = document.getElementById('infoSalary');
   if (!box) return;
@@ -64,7 +59,6 @@ function renderSalary(sal) {
     Number(sal.amount).toLocaleString('en-US') + ' ' + (sal.currency || 'USD') + ' / ' + per;
 }
 
-// Render one line per entry, with date, English name, and past/soon styling.
 function holidayLine(h, today) {
   const d = new Date(h.date + 'T00:00:00');
   const dateStr = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(d);
@@ -77,7 +71,6 @@ function holidayLine(h, today) {
     '<span class="info-holiday-name">' + (h.name || h.localName || '') + '</span></div>';
 }
 
-// Pick a few recent-past + upcoming entries from a date-sorted list.
 function recentAndUpcoming(list, today, pastN, upN) {
   const past = list.filter(h => new Date(h.date + 'T00:00:00') < today);
   const up = list.filter(h => new Date(h.date + 'T00:00:00') >= today);
@@ -98,7 +91,6 @@ function isPublicHoliday(h) {
   return t.length === 0 || t.includes('Public') || t.includes('Bank');
 }
 
-// Wikimedia "on this day" events: { date, text }. Free-text, upcoming-only.
 function eventLine(e, today) {
   const d = new Date(e.date + 'T00:00:00');
   const dateStr = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(d);
@@ -112,14 +104,12 @@ function eventLine(e, today) {
 const LOADING = '<span class="info-dim">Loading…</span>';
 function renderHolidaysAndEvents(data) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const holidays = data ? data.holidays : undefined; // undefined = loading
+  const holidays = data ? data.holidays : undefined;
   const events = data ? data.events : undefined;
 
   if (holidays === undefined) { elHolidays.innerHTML = LOADING; }
   else { renderInto(elHolidays, (holidays || []).filter(isPublicHoliday), today, 2, 5); }
 
-  // Special events: prefer the richer Wikimedia events; fall back to Nager's
-  // non-public observances if the scrape found nothing for this country.
   if (events === undefined) {
     elEvents.innerHTML = LOADING;
   } else if (events && events.length) {
@@ -129,7 +119,6 @@ function renderHolidaysAndEvents(data) {
   }
 }
 
-// CV summary pushed by main: { work: [{company, location, period, role, mode}], education: [{school, degree, period}] }
 const elWork = document.getElementById('infoWork');
 const elEdu = document.getElementById('infoEdu');
 function esc(t) { return String(t || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -158,8 +147,6 @@ function renderCv(cv) {
 }
 
 if (window.info && window.info.onData) {
-  // Tell main we're listening so it (re)sends data + fetches — avoids any race
-  // where main pushed before this listener was attached.
   if (window.info.ready) window.info.ready();
   window.info.onData((data) => {
     const p = (data && data.profile) || {};

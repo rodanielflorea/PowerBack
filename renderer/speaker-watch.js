@@ -1,18 +1,13 @@
-// Screen watcher for speaker names. Runs in its own hidden window so reading
-// the screen never blocks the app: each display is held as one low-rate capture
-// stream (no capturer is built and torn down per read), a frame is taken twice
-// a second, speaker-detect finds the framed tile, and only the result and a
-// small picture of the name label go to the main process.
 (function () {
   const { detectActiveTile, labelSignature } = self.SpeakerDetect;
-  const TICK_MS = 500;           // while the meeting is talking
-  const QUIET_TICK_MS = 2000;    // nobody has spoken for a while: a full-screen read costs CPU
+  const TICK_MS = 500;
+  const QUIET_TICK_MS = 2000;
   const QUIET_AFTER_MS = 6000;
   let lastSpeech = Date.now();
   if (window.watch.onSpeech) window.watch.onSpeech(() => {
     const wasQuiet = Date.now() - lastSpeech > QUIET_AFTER_MS;
     lastSpeech = Date.now();
-    if (wasQuiet) schedule(0); // speech again: read now, not up to 2 s later
+    if (wasQuiet) schedule(0);
   });
   let tickTimer = null;
   function schedule(ms) {
@@ -22,9 +17,9 @@
       schedule(Date.now() - lastSpeech > QUIET_AFTER_MS ? QUIET_TICK_MS : TICK_MS);
     }, ms);
   }
-  const LABEL_EVERY_MS = 2500;   // resend a tile's label picture this often
-  const LABEL_SCALE = 3;         // small print reads better enlarged
-  const screens = [];            // { id, displayId, track, grabber, video, canvas, ctx }
+  const LABEL_EVERY_MS = 2500;
+  const LABEL_SCALE = 3;
+  const screens = [];
   let busy = false, first = true, lastLabelKey = '', lastLabelAt = 0, lastHit = 0;
 
   async function open(src) {
@@ -43,7 +38,6 @@
     screens.push(s);
   }
 
-  // The current picture of a display on its canvas; false when none is ready.
   async function draw(s) {
     let src = null;
     if (s.grabber && s.track.readyState === 'live') {
@@ -90,7 +84,6 @@
       }
       if (!best) { window.watch.observe({ t, det: null }); return; }
       lastHit = screens.indexOf(best.s);
-      // Displays share one detection key space, so the platform carries the display.
       const det = { platform: best.det.platform + '@' + best.s.displayId, tile: best.det.tile };
       const key = det.platform + ':' + [det.tile.x, det.tile.y, det.tile.w, det.tile.h].map((v) => Math.round(v / 16)).join(',');
       const obs = { t, det, sig: labelSignature(best.img, best.det.label) };
@@ -106,7 +99,6 @@
     }
   }
 
-  // The lower part of the meeting's display, where live captions are drawn.
   window.watch.onGrab(async (req) => {
     let jpeg = null;
     try {

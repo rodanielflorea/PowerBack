@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Creates "Ace Local Signing", a self-signed code-signing certificate in the
-# login keychain, once per Mac. Local builds signed with it keep the same
-# identity from one build to the next, so macOS remembers the Microphone and
-# Screen & System Audio Recording permissions. An ad-hoc signature is
-# identified by a hash of the exact build instead, and each rebuild loses them.
-# Run by `npm run build:mac` / `build:mac-legacy`; does nothing if it exists.
 set -euo pipefail
 NAME="Ace Local Signing"
 [ "$(uname)" = "Darwin" ] || exit 0

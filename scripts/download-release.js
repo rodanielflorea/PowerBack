@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Downloads every installer of a GitHub release into a folder, RESUMING after
-// network drops and retrying until each file's size matches the asset exactly.
-// Works for draft releases of private repos (uses your `gh auth token`).
-//
-//   node scripts/download-release.js [vX.Y.Z] [outDir]
-//   default tag: v<package.json version>, default outDir: dist/all-os
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -31,7 +25,6 @@ function apiJson(p) {
   });
 }
 
-// One attempt: append from the current file size using a Range request.
 function downloadOnce(asset, dest) {
   return new Promise((resolve, reject) => {
     const have = fs.existsSync(dest) ? fs.statSync(dest).size : 0;
@@ -45,7 +38,6 @@ function downloadOnce(asset, dest) {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && hops < 5) {
           res.resume();
           const u = new URL(res.headers.location);
-          // The CDN URL is pre-signed: send no Authorization header there, but keep the Range.
           return follow({ host: u.host, path: u.pathname + u.search, headers: { 'User-Agent': headers['User-Agent'], Range: `bytes=${have}-` } }, hops + 1);
         }
         if (res.statusCode === 416) { res.resume(); return resolve(); }
@@ -74,14 +66,13 @@ async function downloadWithRetry(asset, dest) {
     try { await downloadOnce(asset, dest); } catch (e) { process.stdout.write(`\n  retry ${attempt}: ${e.message}\n`); await new Promise((r) => setTimeout(r, Math.min(15000, 2000 * attempt))); continue; }
     const size = fs.existsSync(dest) ? fs.statSync(dest).size : 0;
     if (size === asset.size) return true;
-    if (size > asset.size) fs.unlinkSync(dest); // corrupt: start over
+    if (size > asset.size) fs.unlinkSync(dest);
   }
   return false;
 }
 
 (async () => {
   const rel = await apiJson(`/repos/${repo}/releases/tags/${tag}`).catch(async (e) => {
-    // Draft releases are not addressable by tag; find it in the list.
     const list = await apiJson(`/repos/${repo}/releases?per_page=30`);
     const d = list.find((r) => r.tag_name === tag);
     if (!d) throw e;

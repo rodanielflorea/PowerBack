@@ -6,9 +6,6 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; }
-    /* Single blue circle. The outer padding is a native drag region — the only
-       way to move a window on Wayland (it cannot take clicks). Where the app can
-       move its own window (Windows/macOS) the whole circle drags and clicks. */
     .ring {
       width: 100%; height: 100%; border-radius: 50%;
       padding: 6px;
@@ -31,9 +28,7 @@
     body.manual-drag .ring { -webkit-app-region: no-drag; padding: 3px; }
     body.manual-drag .btn { cursor: grab; }
     body.manual-drag .btn:active { cursor: grabbing; }
-    /* Main window hidden: dim the button so the state is obvious. */
     .btn svg { width: 56%; height: 56%; display: block; pointer-events: none; }
-    /* Main window hidden: dim the button so the state is obvious. */
     body.main-hidden .btn { box-shadow: 0 4px 12px rgba(0,0,0,.35), 0 0 0 2px #59607a; }
     body.main-hidden .btn svg { opacity: .55; }
   </style>
@@ -45,10 +40,6 @@
   <script>
     const btn = document.getElementById('btn');
     const ring = document.querySelector('.ring');
-    // Whole-area drag (Windows/macOS/X11): main moves the window while the
-    // pointer is held; pointer capture keeps delivering events even when the
-    // cursor slips outside this tiny window. A press without movement toggles.
-    // On Wayland only the outer band (a native drag region) can move the window.
     let press = null;
     const onDown = (e) => {
       if (e.button !== 0 || !document.body.classList.contains('manual-drag')) return;
@@ -66,8 +57,6 @@
       try { ring.releasePointerCapture(press.id); } catch {}
       press = null;
       window.floatApi.dragEnd();
-      // Pointer capture re-targets the release to the ring, so do not check the
-      // target: any press-and-release without movement toggles the app.
       if (!moved && e && e.type === 'pointerup') window.floatApi.toggle();
     };
     ring.addEventListener('pointerdown', onDown);
@@ -75,7 +64,6 @@
     ring.addEventListener('pointerup', onUp);
     ring.addEventListener('pointercancel', () => onUp(null));
     window.addEventListener('blur', () => onUp(null));
-    // Wayland: the inner disc is a plain button.
     btn.addEventListener('click', () => { if (!document.body.classList.contains('manual-drag')) window.floatApi.toggle(); });
     window.floatApi.onCaps((caps) => { document.body.classList.toggle('manual-drag', !!(caps && caps.manualDrag)); });
     window.floatApi.onState((visible) => {

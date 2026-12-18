@@ -1,31 +1,16 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-// Click tracing: tell the app about every press the page receives, so a press
-// that never arrives can be noticed and explained (main.js, click-trace.log).
-// pointerdown, not mousedown: it also fires on disabled controls.
 window.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
-  // at: when the press happened (the event's own time); late: how long the page
-  // took to get to it — a busy page shows up here.
   const at = Math.round(performance.timeOrigin + e.timeStamp);
   try { ipcRenderer.send('click-trace-seen', { at, late: Date.now() - at }); } catch {}
 }, true);
-// No drags out of the page. Pressing on selected text, a link or a picture and
-// moving a little starts a drag-and-drop; while one is in progress the page is
-// sent no mouse or key input at all, and in this window (which never becomes
-// the active one) the drag does not always end — the page then stays alive,
-// keeps updating and obeys the hotkeys, but ignores every click. Nothing in the
-// app is meant to be dragged out, so the drag is refused before it starts.
-// (Files and pictures dropped INTO the app are not affected.)
 window.addEventListener('dragstart', (e) => {
   e.preventDefault();
   let what = '?';
   try { const t = e.target; what = t && t.nodeType === 1 ? t.tagName.toLowerCase() + (t.id ? '#' + t.id : '') : 'text'; } catch {}
   try { ipcRenderer.send('click-trace-note', 'drag refused (started on ' + what + ')'); } catch {}
 }, true);
-// What kept the page busy: every stretch of 400 ms or more in which it could
-// not react, with the script and function that ran (long-animation-frame), or
-// just the length when the browser gives no script (longtask).
 (() => {
   const send = (text) => { try { ipcRenderer.send('click-trace-slow', String(text).slice(0, 1500)); } catch {} };
   const short = (u) => String(u || '').split(/[\\/]/).pop() || '?';
@@ -47,9 +32,6 @@ window.addEventListener('dragstart', (e) => {
     }).observe({ type: 'longtask', buffered: true });
   } catch {}
 })();
-// Heartbeat: proves the page's timers run and that it is still painting
-// (frames counts requestAnimationFrame callbacks since the last beat). The app
-// logs when beats stop (page frozen) or frames stop (black / stale picture).
 (() => {
   let frames = 0;
   const tick = () => { frames++; requestAnimationFrame(tick); };
@@ -163,17 +145,13 @@ contextBridge.exposeInMainWorld('api', {
   updateAnswer: (accept) => ipcRenderer.invoke('update-answer', !!accept),
   updateCancel: () => ipcRenderer.invoke('update-cancel'),
   sendSignaling: (msg) => ipcRenderer.send('signaling-out', msg),
-  // Remote control (speaker side): the supporter asks, the speaker answers.
   onControlState: (cb) => ipcRenderer.on('control-state', (_e, v) => cb(v)),
   controlStop: () => ipcRenderer.invoke('control-stop'),
-  // Supporter: the Alt+C hotkey — take or release control of the speaker's screen.
   onSupporterToggleControl: (cb) => ipcRenderer.on('supporter-toggle-control', () => cb()),
   onSignaling: (cb) => ipcRenderer.on('signaling-in', (_e, v) => cb(v)),
   onNetworkStatus: (cb) => ipcRenderer.on('network-status', (_e, v) => cb(v)),
   onNetworkError: (cb) => ipcRenderer.on('network-error', (_e, v) => cb(v)),
   openSticky: () => ipcRenderer.invoke('sticky-open'),
-  // A code / diagram note of its own: { kind: 'code', code, lang } |
-  // { kind: 'diagram', svg, w, h } | { kind: 'answer', html, mode, title }
   openNote: (content) => ipcRenderer.invoke('note-open', content),
   closeSticky: () => ipcRenderer.invoke('sticky-close'),
   clearSticky: () => ipcRenderer.invoke('sticky-clear'),
@@ -261,7 +239,6 @@ contextBridge.exposeInMainWorld('api', {
   recChunk: (id, buf) => ipcRenderer.send('rec-chunk', id, buf),
   recEnd: (id) => ipcRenderer.invoke('rec-end', id),
   uploadSessionBundle: (folder) => ipcRenderer.invoke('upload-session-bundle', folder),
-  // The last session's share link, kept until the user copies it (across restarts too).
   getPendingLink: () => ipcRenderer.invoke('get-pending-link'),
   setPendingLink: (link) => ipcRenderer.invoke('set-pending-link', link),
   clearPendingLink: () => ipcRenderer.invoke('clear-pending-link'),
@@ -284,20 +261,15 @@ contextBridge.exposeInMainWorld('api', {
   getCursorDisplayId: () => ipcRenderer.invoke('get-cursor-display-id'),
   captureDisplayImage: (displayId) => ipcRenderer.invoke('capture-display-image', displayId),
   getAllScreenSourceIds: () => ipcRenderer.invoke('get-all-screen-source-ids'),
-  // Latency optimizations
   warmApiConnection: () => ipcRenderer.invoke('warm-api-connection'),
-  speculativeStart: (opts) => ipcRenderer.invoke('speculative-start', opts),  // opts includes forcedMode
+  speculativeStart: (opts) => ipcRenderer.invoke('speculative-start', opts),
   speculativeCommit: (opts) => ipcRenderer.invoke('speculative-commit', opts),
   speculativeCancel: () => ipcRenderer.invoke('speculative-cancel'),
-  // Deepgram heard the speaker pause (its short end-of-speech signal).
   onTranscriptSpeechFinal: (cb) => ipcRenderer.on('transcript-speech-final', () => cb()),
-  // Write answers to the likely questions in the background (interview start).
   onAnswerCancelSpeculative: (cb) => ipcRenderer.on('answer-cancel-speculative', () => cb()),
   onAnswerCommitSpeculative: (cb) => ipcRenderer.on('answer-commit-speculative', () => cb()),
 });
 
-// Typing into Ace without taking focus from the other app (Windows):
-// renderer/type-through.js drives it, main.js holds the keys.
 contextBridge.exposeInMainWorld('typeThrough', {
   mode: () => ipcRenderer.invoke('type-through-mode'),
   onMode: (cb) => ipcRenderer.on('type-through-mode', (_e, v) => cb(v)),

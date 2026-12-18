@@ -1,9 +1,3 @@
-// First-run tour: dims the app, spotlights one control at a time and explains
-// it in plain words, walking through the real screens (welcome → stage →
-// profile → materials → interview). It shows on every start until the user
-// ticks "Don't show this again" (state.welcomeSeen), and can be replayed
-// from the welcome screen. Loaded after renderer.js: it drives the same
-// showStage / showProfile / showSetup / hideSetup functions the app uses.
 (function () {
   const root = document.getElementById("tour");
   if (!root || !window.api) return;
@@ -17,13 +11,11 @@
   const btnSkip = root.querySelector(".tour-skip");
   const chk = root.querySelector("#tourDontShow");
 
-  // Which app screen each step lives on, and how to get there.
   const SCREENS = {
     welcome: () => showModeSelect(),
     stage: () => showStage(),
     profile: () => showProfile(),
     materials: () => showSetup(),
-    // Preview of the interview screen without starting a session or listening.
     interview: () => { showSetup(); hideSetup(); },
   };
 
@@ -77,7 +69,7 @@
 
   function place(step) {
     let target = step.target ? document.querySelector(step.target) : null;
-    if (target && !target.getClientRects().length) target = null; // not shown now: card in the middle
+    if (target && !target.getClientRects().length) target = null;
     const vw = window.innerWidth, vh = window.innerHeight;
     const M = 12;
     const cardW = Math.min(330, vw - 2 * M);
@@ -90,8 +82,6 @@
       card.style.top = Math.round(clamp((vh - cardH) / 2, M, vh - cardH - M)) + "px";
       return;
     }
-    // Scroll the control into view first: to the top when it is tall, so the
-    // card can sit below it without hiding it.
     let r = target.getBoundingClientRect();
     const tall = r.height > vh * 0.5;
     try { target.scrollIntoView({ block: tall ? "start" : "center", inline: "nearest" }); } catch {}
@@ -102,8 +92,6 @@
     spot.style.width = (r.width + 12) + "px";
     spot.style.height = (r.height + 12) + "px";
 
-    // Pick the side with more free space and never cover the control:
-    // the card shrinks (and scrolls inside) to fit the space it is given.
     const spaceBelow = vh - r.bottom - 8 - M;
     const spaceAbove = r.top - 8 - M;
     const natural = card.offsetHeight;
@@ -119,8 +107,6 @@
       const h = card.offsetHeight;
       top = below ? r.bottom + 8 : r.top - 8 - h;
     } else {
-      // Control fills the window: pin the card to the bottom edge, capped to
-      // 40% of the height, so the upper part of the control stays visible.
       card.style.maxHeight = Math.round(vh * 0.4) + "px";
       top = vh - M - card.offsetHeight;
     }
@@ -128,7 +114,6 @@
     card.style.left = Math.round(clamp(r.left, M, vw - cardW - M)) + "px";
   }
 
-  // The steps for the meeting type picked now: a team meeting has no salary.
   let steps = STEPS;
   function pickSteps() {
     const hiring = document.body.classList.contains("meeting-hiring");
@@ -143,7 +128,6 @@
     elStep.textContent = (i + 1) + " / " + steps.length;
     btnBack.disabled = i === 0;
     btnNext.textContent = i === steps.length - 1 ? "Finish" : "Next →";
-    // Let the screen switch paint before measuring the target.
     requestAnimationFrame(() => setTimeout(() => place(step), 80));
   }
 
@@ -171,7 +155,6 @@
     i = 0;
     active = true;
     pickSteps();
-    // The tour must be clickable: make sure click-through is off.
     if (window.api.setClickThrough) window.api.setClickThrough(false).catch(() => {});
     root.hidden = false;
     window.api.getWelcomeSeen().then((seen) => { chk.checked = !!seen; }).catch(() => {});
@@ -181,6 +164,5 @@
   const replay = document.getElementById("welcomeTourBtn");
   if (replay) replay.addEventListener("click", () => window.startTour());
 
-  // First start: run the tour until "Don't show this again" has been ticked.
   window.api.getWelcomeSeen().then((seen) => { if (!seen) setTimeout(window.startTour, 500); }).catch(() => {});
 })();

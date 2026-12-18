@@ -1,7 +1,3 @@
-// Branded art for the Windows installer: the welcome/finish sidebar and the
-// inner-page header, so the setup clearly reads as the Ace app. Rendered from
-// the Ace logo + brand colors with sharp, written as 24-bit BMP (what NSIS
-// wants). Run before electron-builder (the build script does).
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
@@ -10,7 +6,6 @@ const OUT = path.join(__dirname, '..', 'build');
 const ACCENT = '#7c6cff';
 const ACCENT2 = '#9b6bff';
 
-// The Ace "A" mark (same paths as the app's logo).
 function mark(x, y, size, inkColor) {
   return `<g transform="translate(${x},${y}) scale(${size / 100})">
     <path d="M50 8 92 92H75L50 42 25 92H8Z" fill="${inkColor}"/>
@@ -18,8 +13,6 @@ function mark(x, y, size, inkColor) {
   </g>`;
 }
 
-// 164 x 314 welcome/finish sidebar: a dark panel with an accent glow, the mark,
-// the Ace wordmark and a one-line tagline.
 function sidebarSvg() {
   const W = 164, H = 314;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
@@ -48,8 +41,6 @@ function sidebarSvg() {
   </svg>`;
 }
 
-// 150 x 57 header strip for the inner pages: light, with the mark and wordmark
-// on the left (NSIS draws it top-right by default; electron-builder places it).
 function headerSvg() {
   const W = 150, H = 57;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
@@ -60,33 +51,31 @@ function headerSvg() {
   </svg>`;
 }
 
-// Raw top-down RGB (alpha flattened onto bg) -> 24-bit BI_RGB BMP (bottom-up,
-// BGR, rows padded to 4 bytes).
 function toBmp(rgb, w, h) {
   const rowRaw = w * 3;
   const rowPad = (rowRaw + 3) & ~3;
   const pixels = Buffer.alloc(rowPad * h);
   for (let y = 0; y < h; y++) {
-    const src = (h - 1 - y) * rowRaw; // flip to bottom-up
+    const src = (h - 1 - y) * rowRaw;
     const dst = y * rowPad;
     for (let x = 0; x < w; x++) {
-      pixels[dst + x * 3] = rgb[src + x * 3 + 2];     // B
-      pixels[dst + x * 3 + 1] = rgb[src + x * 3 + 1]; // G
-      pixels[dst + x * 3 + 2] = rgb[src + x * 3];     // R
+      pixels[dst + x * 3] = rgb[src + x * 3 + 2];
+      pixels[dst + x * 3 + 1] = rgb[src + x * 3 + 1];
+      pixels[dst + x * 3 + 2] = rgb[src + x * 3];
     }
   }
   const header = Buffer.alloc(54);
   header.write('BM', 0);
   header.writeUInt32LE(54 + pixels.length, 2);
-  header.writeUInt32LE(54, 10);       // pixel data offset
-  header.writeUInt32LE(40, 14);       // DIB header size
+  header.writeUInt32LE(54, 10);
+  header.writeUInt32LE(40, 14);
   header.writeInt32LE(w, 18);
   header.writeInt32LE(h, 22);
-  header.writeUInt16LE(1, 26);        // planes
-  header.writeUInt16LE(24, 28);       // bpp
-  header.writeUInt32LE(0, 30);        // BI_RGB
+  header.writeUInt16LE(1, 26);
+  header.writeUInt16LE(24, 28);
+  header.writeUInt32LE(0, 30);
   header.writeUInt32LE(pixels.length, 34);
-  header.writeInt32LE(2835, 38);      // 72 DPI
+  header.writeInt32LE(2835, 38);
   header.writeInt32LE(2835, 42);
   return Buffer.concat([header, pixels]);
 }

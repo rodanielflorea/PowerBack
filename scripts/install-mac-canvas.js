@@ -1,9 +1,3 @@
-// The PDF reader (pdfjs-dist, via officeparser) takes DOMMatrix from the native
-// @napi-rs/canvas package. npm installs only the binary for the CPU it runs on,
-// so a universal Mac build made on Apple Silicon has no x64 binary: on an Intel
-// Mac (or under Rosetta) pdfjs fails to load and every PDF upload hangs. Put
-// both macOS binaries into node_modules before electron-builder runs; the
-// universal merge then finds the same files in both halves.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');

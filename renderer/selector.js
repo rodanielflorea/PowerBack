@@ -2,8 +2,6 @@ const box = document.getElementById('box');
 let startX = 0, startY = 0;
 let dragging = false;
 
-// The frozen screen: shown as the page background; the window is shown once
-// it is drawn.
 window.selector.onShot((url) => {
   const img = new Image();
   img.onload = () => {

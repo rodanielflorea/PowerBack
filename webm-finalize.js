@@ -1,13 +1,3 @@
-// Makes a recording seekable. Chrome's MediaRecorder writes a WebM with no
-// duration, no seek index (Cues) and clusters of unknown size, so a player has
-// to read from the start to find a point: clicking the timeline either does
-// nothing or plays on from a frozen picture. This rewrites the file once, when
-// the recording stops:
-//   EBML header | Segment(known size) { SeekHead, Info(+Duration), Tracks,
-//                 Clusters (known sizes), Cues }
-// The clusters' bytes are copied as they are; only the frame around them is
-// new. A file cut short by a crash is kept up to its last complete element.
-// Any problem leaves the original file untouched.
 const fs = require('fs');
 
 const ID = {
@@ -17,11 +7,8 @@ const ID = {
   Block: 0xA1, Cues: 0x1C53BB6B, CuePoint: 0xBB, CueTime: 0xB3, CueTrackPositions: 0xB7, CueTrack: 0xF7,
   CueClusterPosition: 0xF1, Void: 0xEC,
 };
-// Elements that can only sit directly in the Segment: one of them ends a
-// cluster of unknown size.
 const TOP_LEVEL = new Set([ID.Cluster, ID.Cues, ID.SeekHead, ID.Info, ID.Tracks, 0x1254C367, 0x1941A469, 0x1043A770, ID.EBML, ID.Segment]);
 
-// Reads the file through a window, so a recording of hours never sits in memory.
 class Reader {
   constructor(fd, size) { this.fd = fd; this.size = size; this.buf = Buffer.alloc(0); this.at = 0; }
   async get(pos, n) {
@@ -35,7 +22,6 @@ class Reader {
     }
     return this.buf.subarray(pos - this.at, pos - this.at + n);
   }
-  // An element header at pos: { id, size (null = unknown), data (start of the content) }.
   async header(pos) {
     const b = await this.get(pos, Math.min(12, this.size - pos));
     if (!b || !b.length) return null;
@@ -54,7 +40,6 @@ class Reader {
 function vintLength(first) { for (let i = 0; i < 8; i++) if (first & (0x80 >> i)) return i + 1; return 0; }
 function readUint(b) { let v = 0; for (const x of b) v = v * 256 + x; return v; }
 
-// ── Writing ──────────────────────────────────────────────────────────────────
 function idBytes(id) { const out = []; let v = id; while (v > 0) { out.unshift(v & 0xFF); v = Math.floor(v / 256); } return Buffer.from(out); }
 function size8(n) { const b = Buffer.alloc(8); b[0] = 0x01; let v = n; for (let i = 7; i >= 1; i--) { b[i] = v % 256; v = Math.floor(v / 256); } return b; }
 function el(id, content) { return Buffer.concat([idBytes(id), size8(content.length), content]); }
@@ -79,7 +64,7 @@ async function scan(r) {
       pos = c.end;
       continue;
     }
-    if (h.size == null || h.data + h.size > segEnd) break; // cut short
+    if (h.size == null || h.data + h.size > segEnd) break;
     if (h.id === ID.Info) out.info = { start: pos, data: h.data, end: h.data + h.size };
     else if (h.id === ID.Tracks) { out.tracks = { start: pos, end: h.data + h.size }; await scanTracks(r, h, out); }
     pos = h.data + h.size;
@@ -115,8 +100,6 @@ async function scanTracks(r, tracks, out) {
   }
 }
 
-// One cluster: where its content ends, its time, and its first keyframe (video,
-// or any block when there is no video) for the seek index.
 async function scanCluster(r, h, segEnd, out) {
   const limit = h.size == null ? segEnd : Math.min(segEnd, h.data + h.size);
   const c = { data: h.data, end: h.data, cue: null };
@@ -126,12 +109,9 @@ async function scanCluster(r, h, segEnd, out) {
     const e = await r.header(p);
     if (!e) break;
     if (h.size == null && TOP_LEVEL.has(e.id)) break;
-    if (e.size == null || e.data + e.size > limit) break; // cut short: keep what is whole
+    if (e.size == null || e.data + e.size > limit) break;
     if (e.id === ID.Timecode) time = readUint(await r.get(e.data, e.size));
     else if (e.id === ID.SimpleBlock || e.id === ID.BlockGroup) {
-      // A BlockGroup (Chrome uses it for frames with extra data, such as an
-      // alpha channel) has no keyframe flag: a ReferenceBlock in it means
-      // "not a keyframe", and otherwise the frame itself says.
       let blk = e, referenced = false;
       if (e.id === ID.BlockGroup) {
         blk = null;
@@ -163,14 +143,13 @@ async function scanCluster(r, h, segEnd, out) {
   return c;
 }
 
-// What the first byte of a VP8 / VP9 frame says; true when it can't tell.
 function frameIsKey(codec, first) {
   if (first === undefined) return true;
   if (codec === 'V_VP8') return (first & 0x01) === 0;
   if (codec === 'V_VP9') {
     const profile = ((first >> 5) & 1) | (((first >> 4) & 1) << 1);
-    const bits = profile === 3 ? first << 1 : first; // profile 3 has a reserved bit
-    return (bits & 0x08) === 0 && (bits & 0x04) === 0; // not show_existing_frame, frame_type key
+    const bits = profile === 3 ? first << 1 : first;
+    return (bits & 0x08) === 0 && (bits & 0x04) === 0;
   }
   return true;
 }
@@ -186,7 +165,6 @@ async function copyRange(src, dst, from, to) {
   }
 }
 
-// Returns { ok, duration (s), cues } or { ok: false, error }.
 async function finalizeWebm(file) {
   let src = null, dst = null;
   const tmp = file + '.seekable';
@@ -199,7 +177,6 @@ async function finalizeWebm(file) {
 
     const ebmlHead = await r.get(0, s.ebmlEnd);
     const ebmlCopy = Buffer.from(ebmlHead);
-    // Info without its old Duration (and Voids), plus the real one.
     const infoParts = [];
     for (let p = s.info.data; p < s.info.end;) {
       const h = await r.header(p);
@@ -218,13 +195,13 @@ async function finalizeWebm(file) {
       el(ID.Seek, Buffer.concat([el(ID.SeekID, idBytes(ID.Tracks)), uint(ID.SeekPosition, tracksAt)])),
       el(ID.Seek, Buffer.concat([el(ID.SeekID, idBytes(ID.Cues)), uint(ID.SeekPosition, cuesAt)])),
     ]));
-    const headLen = seekHead(0, 0, 0).length; // fixed-width numbers: the same for any positions
+    const headLen = seekHead(0, 0, 0).length;
     const infoAt = headLen, tracksAt = infoAt + info.length;
     let at = tracksAt + tracks.length;
     const points = [];
     for (const c of s.clusters) {
       if (c.cue && (!points.length || c.cue.time > points[points.length - 1].time)) points.push({ ...c.cue, pos: at });
-      at += 4 + 8 + (c.end - c.data); // Cluster ID + 8-byte size + content
+      at += 4 + 8 + (c.end - c.data);
     }
     const cuesAt = at;
     const cues = el(ID.Cues, Buffer.concat(points.map((q) => el(ID.CuePoint, Buffer.concat([

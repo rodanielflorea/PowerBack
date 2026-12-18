@@ -1,24 +1,14 @@
-// ── Typing into Ace without taking focus (Windows) ───────────────────────────
-// Ace's windows never activate, so the app the user was in keeps focus (see
-// main.js, "Keep the other app focused"). A click on a text field here asks
-// main for the keyboard: main then takes the typing keys as global hotkeys and
-// sends each one to this page, which applies it to the field. The key events
-// the page's own handlers listen for (Enter to send, Esc to close, Ctrl+Enter…)
-// are dispatched first; unless one of them handles the key, the field is
-// edited the way the browser would. Esc, sending the text, or a click on
-// anything that is not a text field gives the keyboard back.
-// Loaded by index.html and sticky.html, before the page's own scripts.
 (function () {
   "use strict";
   const tt = window.typeThrough;
   if (!tt) return;
 
-  let enabled = false;     // Windows, and "keep focus in the other app" is on
-  let realFocus = false;   // the window takes real focus for a moment (hotkey recorder)
-  let engaged = null;      // the field the keys go to
-  let engaging = null;     // the field an engage request is pending for
-  let capsLock = false;    // as seen on the last mouse event
-  let lastValue = null;    // field value after the last key, to notice a send
+  let enabled = false;
+  let realFocus = false;
+  let engaged = null;
+  let engaging = null;
+  let capsLock = false;
+  let lastValue = null;
   let watchTimer = null;
   let queue = Promise.resolve();
 
@@ -26,8 +16,6 @@
   tt.onMode((m) => { enabled = !!(m && m.enabled); if (!enabled) dropLocal(); });
   tt.onReleased(() => dropLocal());
 
-  // The hotkey recorder in Settings needs real key events: it gives the window
-  // real focus while it listens.
   window.typeThroughRealFocus = (on) => {
     if (!enabled) return;
     realFocus = !!on;
@@ -39,7 +27,6 @@
   style.textContent = ".tt-engaged{outline:2px solid rgba(59,130,246,.75)!important;outline-offset:-2px}";
   (document.head || document.documentElement).appendChild(style);
 
-  // ── Fields ──────────────────────────────────────────────────────────────────
   const TEXT_INPUTS = new Set(["text", "search", "url", "tel", "email", "password", "number"]);
   function isTextField(el) {
     if (!el || !el.isConnected || el.disabled || el.readOnly) return false;
@@ -52,7 +39,6 @@
     return isTextField(el) ? el : null;
   }
   function shown(el) { return !!el && el.isConnected && el.getClientRects().length > 0; }
-  // number and email inputs have no caret API (selectionStart is null).
   function hasCaret(el) {
     try { return typeof el.selectionStart === "number"; } catch { return false; }
   }
@@ -61,7 +47,6 @@
     return "value" in el ? String(el.value || "") : String(el.textContent || "");
   }
 
-  // ── Engage / release ────────────────────────────────────────────────────────
   function markEngaged(el) {
     if (engaged && engaged !== el) engaged.classList.remove("tt-engaged");
     engaged = el;
@@ -80,7 +65,7 @@
     engaging = el;
     let ok = false;
     try { ok = await tt.engage(); } catch {}
-    if (engaging !== el) return; // a later click won
+    if (engaging !== el) return;
     engaging = null;
     if (!ok) return;
     if (!isTextField(el) || !shown(el)) { release(); return; }
@@ -92,8 +77,6 @@
     tt.release().catch(() => {});
   }
 
-  // While typing goes to a field: if it disappears, or the page empties it
-  // (the text was sent), the typing is over.
   function startWatch() {
     stopWatch();
     watchTimer = setInterval(() => {
@@ -109,12 +92,6 @@
     if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
   }
 
-  // A click on a text field takes the keyboard; a click anywhere else gives it
-  // back. Only that click takes it: a button that focuses a field (a screen
-  // opening with its first field focused, Edit opening an editor) does not,
-  // because the other app still looks focused and the user would type there,
-  // into Ace. A click on the field itself is needed. main gives the keys back
-  // too when the user clicks another app or switches to one.
   document.addEventListener("mousedown", (e) => {
     if (!enabled || realFocus) return;
     try { capsLock = e.getModifierState("CapsLock"); } catch {}
@@ -123,8 +100,6 @@
     release();
   }, true);
 
-  // Text selected with the mouse outside a field: the next Ctrl+C (for a few
-  // seconds) copies it, since Ctrl+C itself goes to the focused app.
   document.addEventListener("mouseup", () => {
     if (!enabled || realFocus || engaged) return;
     setTimeout(() => {
@@ -139,9 +114,6 @@
     if (text) tt.copyText(text).catch(() => {});
   });
 
-  // ── Keys ────────────────────────────────────────────────────────────────────
-  // main sends { key, shift, ctrl, alt } with key as an accelerator key name:
-  // "A", "7", ";", "num5", "Space", "Enter", "Left"…
   const SHIFTED = {
     "1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&", "8": "*", "9": "(", "0": ")",
     ";": ":", "=": "+", ",": "<", "-": "_", ".": ">", "/": "?", "`": "~", "[": "{", "\\": "|", "]": "}", "'": "\"",
@@ -160,7 +132,6 @@
   };
   const NUMPAD_CODE = { numdec: "NumpadDecimal", numadd: "NumpadAdd", numsub: "NumpadSubtract", nummult: "NumpadMultiply", numdiv: "NumpadDivide" };
 
-  // The character the key types, or null for an editing key / Ctrl combo.
   function charOf(k) {
     if (k.ctrl || k.alt) return null;
     const key = k.key;
@@ -170,7 +141,6 @@
     if (key >= "A" && key <= "Z") return (k.shift !== capsLock) ? key : key.toLowerCase();
     return k.shift ? (SHIFTED[key] || key) : key;
   }
-  // KeyboardEvent.key for keys that type nothing.
   function keyNameOf(k) {
     const key = k.key;
     if (NAMED[key]) return NAMED[key];
@@ -189,7 +159,7 @@
     if (/^num[0-9]$/.test(key)) return "Numpad" + key.slice(3);
     if (NUMPAD_CODE[key]) return NUMPAD_CODE[key];
     if (key === "Left" || key === "Right" || key === "Up" || key === "Down") return "Arrow" + key;
-    return key; // Space, Enter, Backspace, Delete, Tab, Escape, Home, End
+    return key;
   }
 
   function fireKey(target, type, key, code, k) {
@@ -209,12 +179,9 @@
     if (!enabled || realFocus) return;
     let el = engaged;
     const active = document.activeElement;
-    // The page moved focus to another field (Tab, an editor it opened): follow it.
     if (active && active !== el && isTextField(active) && shown(active)) { markEngaged(active); el = active; }
     if (!el || !isTextField(el) || !shown(el)) { release(); return; }
     if (active !== el) { try { el.focus({ preventScroll: true }); } catch {} }
-    // Ctrl+Alt is AltGr on many layouts; what it types is not known here, so
-    // the key is only kept away from the other app.
     if (k.ctrl && k.alt) return;
 
     const ch = charOf(k);
@@ -228,8 +195,6 @@
 
     if (key === "Escape") { release(); return; }
     if (engaged !== el) return;
-    // Enter handled by the page (it sends): leave lastValue as it was so the
-    // watch notices the field being emptied, now or after an await.
     if (key === "Enter" && down.defaultPrevented) {
       lastValue = before;
       if (before.trim() && !valueOf(el).trim()) release();
@@ -242,18 +207,18 @@
     if (ch !== null) { insertText(el, ch); return; }
     if (k.ctrl && key.length === 1) {
       const c = key.toLowerCase();
-      if (c === "v") { await pasteInto(el); return; }      // Ctrl+V, Ctrl+Shift+V
+      if (c === "v") { await pasteInto(el); return; }
       if (c === "z") { exec(k.shift ? "redo" : "undo"); return; }
       if (k.shift) return;
       if (c === "a") selectAll(el);
       else if (c === "c") copySelection(el, false);
       else if (c === "x") copySelection(el, true);
       else if (c === "y") exec("redo");
-      return; // any other Ctrl+key: kept from the other app, does nothing here
+      return;
     }
     switch (key) {
       case "Enter":
-        if (k.ctrl) return; // Ctrl+Enter types nothing
+        if (k.ctrl) return;
         if (el.tagName === "TEXTAREA") insertText(el, "\n");
         else if (el.isContentEditable) exec("insertLineBreak");
         return;
@@ -265,14 +230,10 @@
     }
   }
 
-  // ── Editing ─────────────────────────────────────────────────────────────────
   function exec(cmd, arg) {
     try { return document.execCommand(cmd, false, arg); } catch { return false; }
   }
 
-  // Replace [s, e) of a textarea / text input with text, the way typing does:
-  // through the editing command when it works (undo, scrolling, input events),
-  // otherwise by hand.
   function editRange(el, s, e, text, inputType) {
     const v = el.value;
     if (text && el.maxLength >= 0) {
@@ -299,7 +260,6 @@
       editRange(el, el.selectionStart, el.selectionEnd, text, "insertText");
       return;
     }
-    // number / email input: no caret, so the text goes at the end.
     const v = el.value;
     if (exec("insertText", text) && el.value !== v) return;
     el.value = v + text;
@@ -343,7 +303,7 @@
     return sel ? sel.toString() : "";
   }
   function copySelection(el, cut) {
-    if (el.type === "password") return; // never copied, as in any browser
+    if (el.type === "password") return;
     const text = selectedText(el);
     if (!text) return;
     tt.copyText(text).catch(() => {});
@@ -352,9 +312,6 @@
     else exec("delete");
   }
 
-  // Ctrl+V: the page's paste handlers get a paste event with the clipboard
-  // (an image pasted into the chat is sent as one); if none takes it, the text
-  // is typed in.
   async function pasteInto(el) {
     let clip = { text: "", image: "" };
     try { clip = (await tt.readClipboard()) || clip; } catch {}
@@ -384,7 +341,6 @@
     } catch { return null; }
   }
 
-  // Tab / Shift+Tab: the next / previous text field on the page.
   function moveFocus(el, back) {
     const fields = Array.from(document.querySelectorAll("textarea, input, [contenteditable]"))
       .filter((f) => isTextField(f) && shown(f) && f.tabIndex >= 0);
@@ -396,7 +352,6 @@
     markEngaged(next);
   }
 
-  // ── Caret movement ──────────────────────────────────────────────────────────
   function isLow(c) { return c >= 0xdc00 && c <= 0xdfff; }
   function prevIndex(v, p) { return p >= 2 && isLow(v.charCodeAt(p - 1)) ? p - 2 : Math.max(0, p - 1); }
   function nextIndex(v, p) { return p < v.length && isLow(v.charCodeAt(p + 1)) ? p + 2 : Math.min(v.length, p + 1); }
@@ -445,7 +400,6 @@
     const backward = el.selectionDirection === "backward";
     const anchor = backward ? e : s;
     const focus = backward ? s : e;
-    // Left / Right with a selection and no Shift: collapse to its edge.
     if (!shift && !ctrl && s !== e && (key === "ArrowLeft" || key === "ArrowRight")) {
       const p = key === "ArrowLeft" ? s : e;
       el.setSelectionRange(p, p);

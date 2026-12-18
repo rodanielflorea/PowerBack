@@ -9,8 +9,6 @@ contextBridge.exposeInMainWorld('sticky', {
   onMessage: (cb) => ipcRenderer.on('sticky-message', (_e, v) => cb(v)),
 });
 
-// Typing into Ace without taking focus from the other app (Windows):
-// renderer/type-through.js drives it, main.js holds the keys.
 contextBridge.exposeInMainWorld('typeThrough', {
   mode: () => ipcRenderer.invoke('type-through-mode'),
   onMode: (cb) => ipcRenderer.on('type-through-mode', (_e, v) => cb(v)),
@@ -25,5 +23,4 @@ contextBridge.exposeInMainWorld('typeThrough', {
   onCopySelection: (cb) => ipcRenderer.on('type-through-copy-selection', () => cb()),
 });
 
-// No drags out of the page: see preload.js (a drag that does not end leaves the page deaf to the mouse).
 window.addEventListener('dragstart', (e) => e.preventDefault(), true);

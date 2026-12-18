@@ -1,17 +1,3 @@
-// End-to-end check of speaker naming on a recorded meeting, using the app's
-// own speaker-detect and speaker-tracker.
-//
-//   node scripts/test-speaker-names.js <video> [--from 0] [--seconds 300] [--fps 2] [--out dir]
-//     [--lag 1000]              delay between speech and the platform's frame
-//     [--lags 0,500,1000]       compare delays against Deepgram's voice split
-//
-// Env:
-//   FFMPEG            ffmpeg binary (required)
-//   VISION_PROVIDER   anthropic | openai | xai, with VISION_KEY and VISION_MODEL,
-//                     to read name labels the way the app does. Without it each
-//                     tile position is named "Tile-N" and its label crop saved to --out.
-//   DEEPGRAM_KEY      transcribe the video's audio and print every utterance with
-//                     its speaker. Without it, prints who was framed over time.
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -65,7 +51,6 @@ async function scanFrames(tracker) {
       const img = { width: W, height: H, data: frame, channels: 3, bgr: false };
       const det = detectActiveTile(img);
       if (det) hits++;
-      // Enlarged three times, as the app's screen watcher sends it.
       const crop = det && await sharp(Buffer.from(frame), { raw: { width: W, height: H, channels: 3 } })
         .extract({ left: det.label.x, top: det.label.y, width: det.label.w, height: det.label.h })
         .resize({ width: det.label.w * 3 }).png().toBuffer();
@@ -73,7 +58,7 @@ async function scanFrames(tracker) {
       timeline.push(t);
     }
   }
-  await new Promise((r) => setTimeout(r, 12000)); // let pending name reads finish
+  await new Promise((r) => setTimeout(r, 12000));
   return { frames: n, hits, timeline };
 }
 
@@ -96,11 +81,6 @@ async function main() {
   if (process.env.DEEPGRAM_KEY) {
     const utterances = await transcribe();
     fs.writeFileSync(path.join(OUT, 'utterances.json'), JSON.stringify(utterances));
-    // How well the framed names agree with Deepgram's own voice split, for a
-    // range of assumed delays between speech and the platform's frame. Each
-    // voice's name is the one it gets most often; agreement is weighted by
-    // duration. Diarization makes its own mistakes, so this ranks delays
-    // rather than scoring accuracy.
     for (const lag of (opt('lags', '') || '').split(',').filter(Boolean).map(Number)) {
       const rows = utterances.map((u) => ({ v: u.speaker, d: u.end - u.start, n: tracker.nameAt(u.start * 1000 + lag, u.end * 1000 + lag) }));
       const byVoice = new Map();
@@ -110,7 +90,7 @@ async function main() {
       for (const r of rows) if (r.n) { total += r.d; if (top.get(r.v) === r.n) agree += r.d; }
       console.log(`lag ${String(lag).padStart(5)} ms: named ${rows.filter((r) => r.n).length}/${rows.length}, agrees with voice split ${(100 * agree / total).toFixed(1)}%`);
     }
-    const lag = Number(opt('lag', 1000)); // the app's SCREEN_LAG_MS
+    const lag = Number(opt('lag', 1000));
     for (const u of utterances) {
       const who = tracker.nameAt(u.start * 1000 + lag, u.end * 1000 + lag) || 'Interviewer';
       console.log(`[${fmt(FROM * 1000 + u.start * 1000)}] (dg speaker ${u.speaker}) ${who}: ${u.transcript}`);

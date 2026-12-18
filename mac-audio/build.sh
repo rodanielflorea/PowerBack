@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Builds the macOS helpers as universal (x86_64 + arm64) binaries.
-# Needs Xcode command-line tools (swiftc). Output: mac-audio/build/system-audio
-# (call audio) and mac-audio/build/remote-input (the supporter's remote control).
-# electron-builder packages it into Contents/Resources/mac-audio/ (see
-# package.json → build.mac.extraResources).
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build

@@ -1,19 +1,3 @@
-// Remote control, the speaker's side (Windows; macOS through the native helper
-// in mac-audio/RemoteInput.swift, which reads the same lines): the supporter's mouse moves,
-// clicks, wheel and keys become real input on this computer through
-// SendInput, in a PowerShell process that stays open while control is on.
-// main.js decides when input is allowed; this file only delivers it.
-//
-// Lines on the helper's stdin (one command each):
-//   M x y       move the pointer to physical screen pixel x,y
-//   B b 1|0     button down/up (0 left, 1 middle, 2 right)
-//   W dx dy     wheel (120 = one notch; dy > 0 scrolls up)
-//   K vk 1|0    key down/up (Windows virtual-key code)
-//   T text      type text (URI-encoded), independent of the keyboard layout
-//   Q           print the pointer position ("POS x y"), for tests
-// Lines from the helper: "BLOCKED <program>" when the pointer stops obeying
-// (a program in front has taken the mouse and keyboard for itself, as a
-// virtual machine window does), "UNBLOCKED" when it obeys again.
 const { spawn } = require('child_process');
 
 const CS = `
@@ -157,7 +141,6 @@ while ($true) {
   try { [AceInput]::Run($l) } catch { }
 }`;
 
-// KeyboardEvent.code (what the supporter's page sends) -> Windows virtual-key code.
 const VK = {
   Backspace: 0x08, Tab: 0x09, Enter: 0x0D, NumpadEnter: 0x0D, Pause: 0x13, CapsLock: 0x14, Escape: 0x1B,
   Space: 0x20, PageUp: 0x21, PageDown: 0x22, End: 0x23, Home: 0x24,
@@ -174,11 +157,6 @@ for (let i = 0; i < 26; i++) VK['Key' + String.fromCharCode(65 + i)] = 0x41 + i;
 for (let i = 0; i < 10; i++) { VK['Digit' + i] = 0x30 + i; VK['Numpad' + i] = 0x60 + i; }
 for (let i = 1; i <= 24; i++) VK['F' + i] = 0x6F + i;
 
-// KeyboardEvent.code -> macOS virtual key code (Carbon kVK_*), for a speaker on
-// a Mac. Command and Control swap places: the supporter's page sends a Mac's
-// Command as Control (what it means on Windows), and a Windows supporter's
-// Ctrl+C should copy here, so Control means Command on this side and the
-// Windows/Meta key gives Control.
 const MAC_KC = {
   KeyA: 0, KeyS: 1, KeyD: 2, KeyF: 3, KeyH: 4, KeyG: 5, KeyZ: 6, KeyX: 7, KeyC: 8, KeyV: 9,
   IntlBackslash: 10, KeyB: 11, KeyQ: 12, KeyW: 13, KeyE: 14, KeyR: 15, KeyY: 16, KeyT: 17,
@@ -199,15 +177,11 @@ const MAC_KC = {
   ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126, ContextMenu: 110,
 };
 
-// The key code this computer's input helper takes for a KeyboardEvent.code,
-// or null when the key is unknown (0 is a real key on a Mac: A).
 function vkFor(code) {
   const table = process.platform === 'darwin' ? MAC_KC : VK;
   return Object.prototype.hasOwnProperty.call(table, code) ? table[code] : null;
 }
 
-// The macOS helper (mac-audio/RemoteInput.swift), built next to the
-// system-audio one and packaged in Resources/mac-audio.
 function macHelperPath() {
   const path = require('path');
   let app = null;
@@ -216,7 +190,6 @@ function macHelperPath() {
   return path.join(__dirname, 'mac-audio', 'build', 'remote-input');
 }
 
-// onEvent('blocked', program) / onEvent('unblocked'): see the top of this file.
 function createRemoteInput(log, onEvent) {
   let proc = null;
   let ready = null;
@@ -265,7 +238,6 @@ function createRemoteInput(log, onEvent) {
   function send(line) {
     if (proc && proc.stdin.writable) { try { proc.stdin.write(line + '\n'); } catch {} }
   }
-  // The pointer position in physical pixels (tests).
   function where() {
     return new Promise((resolve) => {
       const t = setTimeout(() => { onLine = null; resolve(null); }, 2000);

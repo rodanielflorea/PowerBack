@@ -1,8 +1,3 @@
-// The app theme: "dark" (default), "light" or "system" (follows the OS).
-// Loaded in <head>, before the page paints, so there is no flash of the other
-// theme. Sets <html data-theme="dark|light">; the stylesheets read it.
-// The choice is kept in localStorage, which every Ace page shares, so other
-// open windows follow a change at once (the "storage" event).
 (function () {
   const KEY = "ace.theme";
   const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;

@@ -1,11 +1,3 @@
-// MAC-bound license verification for the user app.
-//
-// A license is Ed25519-signed by the admin generator (license-admin/) over the
-// message "<MAC>|<expiryDay>", where expiryDay is a UTC day number (days since
-// the Unix epoch, license valid through that whole day). The license code the
-// user types is base32( expiryDay as 4-byte LE || 64-byte signature ),
-// broken into dash-separated groups for readability. This app only embeds the
-// PUBLIC key (license-public.key), so an unpacked app cannot mint licenses.
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -29,16 +21,6 @@ function run(cmd, args) {
   try { return require('child_process').execFileSync(cmd, args, { encoding: 'utf8', timeout: 6000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }); } catch { return ''; }
 }
 
-// The machine's REAL hardware MAC addresses — burned into the physical
-// adapters — read from the OS hardware inventory, not from "whatever
-// interface is up right now". That keeps the computer ID identical on every
-// launch: VPN/AirDrop/hotspot adapters with generated MACs, Wi-Fi private
-// address rotation and interfaces that are down do not change it.
-//   macOS:   networksetup -listallhardwareports (built-in Wi-Fi/Ethernet first)
-//   Windows: Get-NetAdapter -Physical (physical adapters only)
-//   Linux:   /sys/class/net/*/addr_assign_type == 0 (permanent addresses)
-// Live interfaces (minus known virtual ones) are appended as a fallback, so a
-// license matches if it was issued for ANY hardware MAC of this machine.
 let _macCache = null;
 function machineMacs() {
   if (_macCache) return _macCache;
@@ -63,7 +45,7 @@ function machineMacs() {
     try {
       for (const name of fs.readdirSync('/sys/class/net')) {
         try {
-          if (fs.readFileSync(`/sys/class/net/${name}/addr_assign_type`, 'utf8').trim() !== '0') continue; // permanent hardware address only
+          if (fs.readFileSync(`/sys/class/net/${name}/addr_assign_type`, 'utf8').trim() !== '0') continue;
           const mac = fs.readFileSync(`/sys/class/net/${name}/address`, 'utf8').trim();
           const wired = /^(en|eth)/.test(name);
           phys.push({ name, mac, rank: wired ? 0 : /^wl/.test(name) ? 1 : 2 });
@@ -73,7 +55,6 @@ function machineMacs() {
     phys.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
     for (const p of phys) add(p.mac);
   }
-  // Fallback / extra candidates: interfaces that are up now, minus known virtual ones.
   const skip = /^(awdl|llw|utun|ap\d|bridge|vmnet|vboxnet|docker|veth|tun|tap|anpi|gif|stf|lo)/i;
   for (const [name, ifaces] of Object.entries(os.networkInterfaces())) {
     if (skip.test(name)) continue;
@@ -83,14 +64,10 @@ function machineMacs() {
   return macs;
 }
 
-// The MAC shown to the user (and sent to the admin): the built-in adapter's.
 function primaryMac() {
   return machineMacs()[0] || null;
 }
 
-// RFC 4648 base32 (no padding): only A-Z and 2-7, so dashes/spaces added for
-// readability can never collide with the code itself, and it is
-// case-insensitive for hand-typing.
 const B32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function b32encode(buf) {
   let bits = 0, value = 0, out = '';
@@ -120,7 +97,6 @@ function parseLicense(code) {
   return { expiryDay: buf.readUInt32LE(0), signature: buf.subarray(4) };
 }
 
-// -> { ok, mac, expiryDay, expiresAt } | { ok: false, reason: 'invalid'|'expired' }
 function verifyLicense(code, macs, nowMs) {
   const parsed = parseLicense(code);
   if (!parsed) return { ok: false, reason: 'invalid' };
@@ -137,11 +113,6 @@ function verifyLicense(code, macs, nowMs) {
   return { ok: false, reason: 'invalid' };
 }
 
-// ── Stored license ────────────────────────────────────────────────────────────
-// userData/license.json: { code, lastSeen }. lastSeen only ever increases and
-// feeds the expiry check, so rolling the system clock back cannot extend a
-// license.
-
 function licenseFile(userDataDir) {
   return path.join(userDataDir, 'license.json');
 }
@@ -155,9 +126,6 @@ function saveStoredLicense(userDataDir, code, lastSeen) {
   fs.writeFileSync(licenseFile(userDataDir), JSON.stringify({ code, lastSeen }));
 }
 
-// -> { ok, expiresAt? , reason? }. lastSeen is bumped on EVERY check, valid or
-// not, so that once expiry has been observed, turning the clock back cannot
-// bring the license back to life.
 function checkStoredLicense(userDataDir) {
   const stored = loadStoredLicense(userDataDir);
   if (!stored || !stored.code) return { ok: false, reason: 'missing' };
@@ -166,7 +134,6 @@ function checkStoredLicense(userDataDir) {
   return verifyLicense(stored.code, machineMacs(), now);
 }
 
-// Called periodically while the app runs so lastSeen tracks real usage time.
 function touchStoredLicense(userDataDir) {
   const stored = loadStoredLicense(userDataDir);
   if (!stored || !stored.code) return;

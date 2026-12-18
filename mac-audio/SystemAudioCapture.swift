@@ -1,14 +1,3 @@
-// System-audio capture helper for macOS 13+ (ScreenCaptureKit).
-//
-// Captures everything the Mac plays (the meeting audio), excluding this
-// process, converts it to 16 kHz mono 16-bit PCM and writes the raw samples
-// to stdout — the same format the app's audio worklet produces for Deepgram.
-// Status lines go to stderr ("started", "error: …"). Exits when stdin closes.
-//
-// Built by mac-audio/build.sh (CI macOS runner or any Mac with Xcode tools).
-// Requires the "Screen Recording" permission on macOS 13–14.3 and the
-// "System Audio Recording Only" permission on macOS 14.4+; macOS prompts on
-// first use, attributed to the app that launched this helper.
 
 import Foundation
 import AVFoundation
@@ -33,9 +22,6 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     guard let display = content.displays.first else {
       throw NSError(domain: "system-audio", code: 1, userInfo: [NSLocalizedDescriptionKey: "no display"])
     }
-    // Exclude the app that launched us (the parent process) so its own sounds
-    // are never fed back into the transcript. Electron plays audio from its
-    // helper apps (bundle id "<app id>.helper…"), so match by bundle id prefix.
     let parent = getppid()
     let parentId = content.applications.first { $0.processID == parent }?.bundleIdentifier ?? ""
     let exclude = content.applications.filter {
@@ -48,8 +34,6 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     cfg.excludesCurrentProcessAudio = true
     cfg.sampleRate = 48000
     cfg.channelCount = 1
-    // A video configuration is mandatory, but no video output is attached, so
-    // nothing is rendered; keep it as small and slow as allowed.
     cfg.width = 2
     cfg.height = 2
     cfg.minimumFrameInterval = CMTime(value: 1, timescale: 1)
@@ -118,7 +102,6 @@ if #available(macOS 13.0, *) {
       exit(1)
     }
   }
-  // The app closes our stdin to stop us.
   DispatchQueue.global().async {
     while readLine() != nil {}
     Task { await capture.stop(); exit(0) }

@@ -1,27 +1,16 @@
-// Finds the active-speaker tile on a meeting screen.
-//
-// Meet, Teams and Zoom draw a coloured frame around whoever is talking. This
-// module looks for that frame in a screenshot and returns its rectangle plus
-// the rectangle of the tile's name label. It is pure (pixels in, rectangles
-// out) so the same code runs on live screenshots in the app and on frames
-// from recorded meetings in scripts/test-speaker-detect.js.
 
-// Frame colours measured from real recordings at 100% display scale.
 const PLATFORMS = [
   { name: 'meet', rgb: [169, 197, 247], tol: 38 },
-  // Meet frames a tile whose camera is off in cyan instead.
   { name: 'meet', rgb: [88, 212, 249], tol: 38 },
   { name: 'teams', rgb: [89, 94, 197], tol: 40 },
   { name: 'zoom', rgb: [70, 217, 95], tol: 80 },
 ];
 
-const SCALE = 2;          // work on a half-size image: the 4 px frame stays 2 px
-const MIN_W = 110;        // full-size pixels; a tile smaller than this has no readable label
+const SCALE = 2;
+const MIN_W = 110;
 const MIN_H = 50;
-const EDGE_COVERAGE = 0.6; // share of each bbox side that must be frame-coloured
+const EDGE_COVERAGE = 0.6;
 
-// img: { width, height, data, channels: 3|4, bgr: bool } (Electron's
-// nativeImage.toBitmap() is BGRA; sharp's raw output is RGB/RGBA).
 function detectActiveTile(img) {
   const w = Math.floor(img.width / SCALE), h = Math.floor(img.height / SCALE);
   let best = null;
@@ -31,12 +20,9 @@ function detectActiveTile(img) {
       const bw = box.x2 - box.x1 + 1, bh = box.y2 - box.y1 + 1;
       if (bw * SCALE < MIN_W || bh * SCALE < MIN_H) continue;
       const cov = sideCoverage(mask, w, box);
-      // Three sides are enough: a window lying over the meeting (a caption
-      // popup, a tooltip) may hide one edge of the frame. The bottom, where the
-      // name is, must be there.
       const sides = [cov.top, cov.left, cov.right].filter((c) => c >= EDGE_COVERAGE).length;
       if (cov.bottom < EDGE_COVERAGE || sides < 2) continue;
-      if (interiorFill(mask, w, box) > 0.5) continue; // a filled blue area, not a frame
+      if (interiorFill(mask, w, box) > 0.5) continue;
       const score = bw * bh;
       if (!best || score > best.score) best = { platform: p.name, box, score };
     }
@@ -47,10 +33,6 @@ function detectActiveTile(img) {
   return { platform: best.platform, tile, label: labelRect(best.platform, tile) };
 }
 
-// Meet draws no frame in a one-to-one call or around a pinned tile: the only
-// sign of who is talking is the round icon with three bars in the tile's top
-// right corner. Find the icon, then the tile around it: from the icon, walk
-// outward until the page background begins.
 const ICON = { rgb: [168, 197, 248], tol: 30, min: 20, max: 40 };
 function detectSpeakingIcon(img, w, h) {
   const mask = colourMask(img, w, h, ICON);
@@ -58,7 +40,6 @@ function detectSpeakingIcon(img, w, h) {
   const ri = img.bgr ? 2 : 0, bi = img.bgr ? 0 : 2;
   const at = (x, y) => { const i = (y * W + x) * ch; return [d[i + ri], d[i + 1], d[i + bi]]; };
   const isBg = (x, y) => { const [r, g, b] = at(x, y); return Math.abs(r - g) < 8 && Math.abs(g - b) < 8 && r > 8 && r < 34; };
-  // Distance from (x, y) in direction (dx, dy) to the first stretch of background.
   const reach = (x, y, dx, dy) => {
     let run = 0, n = 0;
     for (; x >= 0 && y >= 0 && x < W && y < H; x += dx, y += dy, n++) {
@@ -75,9 +56,9 @@ function detectSpeakingIcon(img, w, h) {
     if (fill < 0.45 || fill > 0.95) continue;
     const cx = Math.round((box.x1 + box.x2 + 1) * SCALE / 2), cy = Math.round((box.y1 + box.y2 + 1) * SCALE / 2);
     const [r, g, b] = at(cx, cy);
-    if (!(r < 70 && b > 70 && b > r + 40)) continue;   // the dark blue middle bar
+    if (!(r < 70 && b > 70 && b > r + 40)) continue;
     const right = cx + reach(cx, cy, 1, 0), top = cy - reach(cx, cy, 0, -1);
-    if (right - cx > 80 || cy - top > 80) continue;       // the icon sits in the corner
+    if (right - cx > 80 || cy - top > 80) continue;
     let bottom = 0, left = W;
     for (const x of [cx, right - 12, right - 40]) bottom = Math.max(bottom, cy + reach(x, cy, 0, 1));
     for (const y of [cy, Math.round((cy + bottom) / 2), bottom - 20]) left = Math.min(left, cx - reach(cx, y, -1, 0));
@@ -88,17 +69,11 @@ function detectSpeakingIcon(img, w, h) {
   return best;
 }
 
-// The name sits bottom-left inside the tile on all three platforms and may run
-// the whole width of a small tile, so the crop spans the tile: a narrower one
-// cut "Bruce Clounie" down to "Bruce Cloun".
 function labelRect(platform, t) {
   const lh = Math.max(30, Math.min(60, Math.round(t.h * 0.16)));
   return { x: t.x + 4, y: t.y + t.h - lh - 4, w: Math.min(t.w - 8, 560), h: lh };
 }
 
-// A coarse picture of the label's bright (text) pixels, to notice that the
-// name at a tile position changed. The label sits over live video, so this
-// only prompts a fresh read; it never decides a name. rect is in image pixels.
 const SIG_W = 24, SIG_H = 6;
 function labelSignature(img, rect) {
   const sig = new Uint8Array(SIG_W * SIG_H);
@@ -125,8 +100,6 @@ function signatureDistance(a, b) {
   return s / (a.length * 255);
 }
 
-// A half-size pixel is on when any of its 2x2 source pixels matches, so a
-// 2 px frame survives whatever row or column it starts on.
 function colourMask(img, w, h, p) {
   const mask = new Uint8Array(w * h);
   const ch = img.channels, d = img.data, W = img.width;
@@ -145,7 +118,6 @@ function colourMask(img, w, h, p) {
   return mask;
 }
 
-// Bounding boxes of 8-connected mask regions.
 function components(mask, w, h) {
   const seen = new Uint8Array(w * h);
   const stack = new Int32Array(w * h);
@@ -171,8 +143,6 @@ function components(mask, w, h) {
   return out;
 }
 
-// Rounded corners eat the ends of each side, so only the middle 70% counts.
-// A side position counts as covered if any of the 3 pixels inward is framed.
 function sideCoverage(mask, w, b) {
   const inset = (a, z) => [a + Math.floor((z - a) * 0.15), z - Math.floor((z - a) * 0.15)];
   const [xa, xz] = inset(b.x1, b.x2), [ya, yz] = inset(b.y1, b.y2);
@@ -199,6 +169,5 @@ function interiorFill(mask, w, b) {
 }
 
 const api = { detectActiveTile, labelRect, labelSignature, signatureDistance, PLATFORMS };
-// Node (main process, scripts) and a plain <script> (the screen-watch window).
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else self.SpeakerDetect = api;

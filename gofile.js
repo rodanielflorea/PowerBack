@@ -1,24 +1,10 @@
-// ---------------------------------------------------------------------------
-// gofile.io upload. Takes the session folder we just wrote to Documents and
-// pushes every file in it into ONE anonymous gofile folder, so the user gets a
-// single share link.
-//
-// Flow (gofile's public API, no account needed):
-//   1. GET  https://api.gofile.io/servers        -> pick an upload server
-//   2. POST https://<server>.gofile.io/contents/uploadfile  (first file)
-//      -> the reply carries `guestToken` + `parentFolder` + `downloadPage`
-//   3. every later file is posted with that token + folderId so it lands in
-//      the same folder as the first one.
-// ---------------------------------------------------------------------------
 const fs = require('fs');
 const path = require('path');
 
-// ACE_GOFILE_MOCK (a development run from source only, never the installed
-// app): a local stand-in for gofile, e.g. http://127.0.0.1:18700, for tests.
 const MOCK = process.defaultApp ? String(process.env.ACE_GOFILE_MOCK || '').replace(/\/+$/, '') : '';
 const API = MOCK || 'https://api.gofile.io';
 const LIST_TIMEOUT_MS = 15000;
-const UPLOAD_TIMEOUT_MS = 20 * 60 * 1000; // a screen recording can be big
+const UPLOAD_TIMEOUT_MS = 20 * 60 * 1000;
 
 function withTimeout(ms) {
   const c = new AbortController();
@@ -26,8 +12,6 @@ function withTimeout(ms) {
   return { signal: c.signal, done: () => clearTimeout(t) };
 }
 
-// Upload servers, best first. Falls back to a known-good name if the list call
-// fails, so a flaky /servers doesn't kill the whole upload.
 async function listServers() {
   const t = withTimeout(LIST_TIMEOUT_MS);
   try {
@@ -39,12 +23,6 @@ async function listServers() {
   return ['store1'];
 }
 
-// POST one file. `token`/`folderId` are set for every file after the first so
-// they join the folder gofile created for us.
-// A Blob for the file. openAsBlob streams from disk, so a 1 GB recording never
-// sits in memory — but on Windows it has failed with "Unable to open file as
-// blob" (seen in a user's log; the file was fine and uploaded next time). For a
-// small file, fall back to reading it whole; a big one gets a second try.
 async function fileBlob(file) {
   try { return await fs.openAsBlob(file); } catch (e) {
     const size = (await fs.promises.stat(file)).size;
@@ -72,7 +50,6 @@ async function uploadOne(server, file, { token, folderId } = {}) {
   } finally { t.done(); }
 }
 
-// Try each server in turn — one being down shouldn't lose the file.
 async function uploadWithFallback(servers, file, opts) {
   let lastErr;
   for (const s of servers) {
@@ -82,9 +59,6 @@ async function uploadWithFallback(servers, file, opts) {
   throw lastErr || new Error('no upload server');
 }
 
-// Upload every file of `folder` (non-recursive; the session bundle is flat).
-// `onProgress({ index, total, name })` is called before each file starts.
-// Returns { ok, link, uploaded:[names], failed:[{name,error}] }.
 async function uploadFolder(folder, onProgress) {
   if (!folder || !fs.existsSync(folder)) return { ok: false, error: 'session folder not found' };
   const names = (await fs.promises.readdir(folder, { withFileTypes: true }))
@@ -102,7 +76,6 @@ async function uploadFolder(folder, onProgress) {
     try { if (onProgress) onProgress({ index: i + 1, total: names.length, name }); } catch {}
     try {
       const d = await uploadWithFallback(servers, path.join(folder, name), { token, folderId });
-      // The first upload defines the folder everything else joins.
       if (!link) {
         link = d.downloadPage || (d.parentFolderCode ? 'https://gofile.io/d/' + d.parentFolderCode : '');
         token = d.guestToken || '';

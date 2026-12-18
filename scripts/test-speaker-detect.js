@@ -1,6 +1,3 @@
-// Runs speaker-detect over frames extracted from a recorded meeting and writes
-// a contact sheet of each detected tile (frame, tile outline, label crop) for
-// eyeballing. Usage: node scripts/test-speaker-detect.js <frames-dir> <out.png>
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');

@@ -1,10 +1,3 @@
-// A small syntax colorizer for the code notes (note.html): comments, strings,
-// numbers, keywords, literals, types, function names and decorators, for the
-// languages interview code comes in. No library: the page's CSP allows only
-// local scripts, and this covers what a note needs.
-//
-//   aceHighlight(code, lang) -> HTML (escaped, one <span class="hl-…"> per token)
-//   aceGuessLang(code)       -> a language name when the fence had none
 (function () {
   const words = (s) => new Set(s.split(/\s+/).filter(Boolean));
   const KW = {
@@ -55,13 +48,11 @@
     lua: words(`and break do else elseif end for function goto if in local not or repeat return then until while`),
   };
   const LIT = words(`true false null undefined NaN Infinity None True False nil self this Self super iota nullptr`);
-  // Built-in types and functions worth a color of their own.
   const TYPES = words(`int long short byte char float double bool boolean void string str list dict set tuple
     object any unknown never number bigint symbol i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64
     String Vec Option Result Box HashMap HashSet BTreeMap uint int8 int16 int32 int64 uint8 uint16 uint32 uint64
     float32 float64 rune error decimal size_t auto`);
 
-  // Keywords only in some positions: followed by "(" they are a call.
   const CONTEXTUAL = words('get set type match from of as init yield print echo declare readonly select range map');
 
   const FAMILY = {
@@ -78,7 +69,6 @@
     html: 'markup', xml: 'markup', svg: 'markup', vue: 'markup', xhtml: 'markup', css: 'css', scss: 'css', less: 'css',
   };
 
-  // Which comments and strings a family has.
   function rulesFor(fam) {
     const hash = fam === 'py' || fam === 'rb' || fam === 'sh';
     const dash = fam === 'sql' || fam === 'lua';
@@ -125,7 +115,6 @@
     return '';
   }
 
-  // Tokens, in order: [{ k: 'c'|'s'|'n'|'k'|'l'|'t'|'f'|'d'|'', text }]
   function tokens(code, lang) {
     const name = String(lang || '').toLowerCase().trim();
     const fam = FAMILY[name] || FAMILY[guessLang(code)] || 'js';
@@ -134,7 +123,7 @@
     const sqlish = fam === 'sql';
     const out = [];
     const src = String(code || '');
-    const peek = /\s*(\S)/y; // the next non-space character after a word
+    const peek = /\s*(\S)/y;
     r.re.lastIndex = 0;
     let m;
     while ((m = r.re.exec(src))) {

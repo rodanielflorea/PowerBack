@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Adds OPEN.command + MAC-README.txt next to Ace.app inside
-// macOS zip artifacts so testers can bypass Gatekeeper without Terminal.
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

@@ -1,8 +1,3 @@
-// Stealth tooltips: native `title` tooltips are drawn by the OS OUTSIDE the
-// window surface, so content-protection can't hide them (they leak into screen
-// shares/recordings). This replaces them with an in-window element that IS part
-// of the protected surface. On first hover of any element with a `title`, we
-// move the text to `data-tip` and strip `title` so the OS tooltip never shows.
 (function () {
   let tipEl = null;
   function ensure() {
@@ -19,7 +14,6 @@
     return tipEl;
   }
 
-  // Walk up from the hovered node to find a tooltip source; convert title→data-tip.
   function findTip(el) {
     while (el && el !== document.body && el.nodeType === 1) {
       if (el.dataset && el.dataset.tip) return el;
