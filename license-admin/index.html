@@ -55,7 +55,6 @@
   <button id="copyBtn">Copy license</button>
   <script>
     const $ = (id) => document.getElementById(id);
-    // Filling a date clears the day count and vice versa: only one applies.
     $('date').oninput = () => { if ($('date').value) $('days').value = ''; };
     $('days').oninput = () => { if ($('days').value) $('date').value = ''; };
     $('genBtn').onclick = async () => {

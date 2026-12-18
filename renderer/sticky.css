@@ -169,7 +169,6 @@ html, body {
   line-height: 1.4;
 }
 
-/* Structured talking-script messages */
 .script-section-label {
   font-size: 9px;
   font-weight: 700;
@@ -204,7 +203,6 @@ html, body {
   -webkit-app-region: no-drag;
 }
 
-/* ── Rich answer messages — diagrams + code, same look as the chat area ── */
 .msg-rich { white-space: normal; }
 .msg-rich h1, .msg-rich h2, .msg-rich h3, .msg-rich h4 { margin: 8px 0 3px; font-weight: 600; line-height: 1.3; }
 .msg-rich h1 { font-size: 1.12em; }
@@ -238,7 +236,6 @@ html, body {
   color: #475569;
 }
 
-/* Mermaid diagram blocks inside the sticky (compact vs the full chat panel) */
 .mermaid-block {
   margin: 10px 0;
   background: #fff;

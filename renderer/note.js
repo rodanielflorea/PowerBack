@@ -1,12 +1,7 @@
-// A note window (note.html): one piece of code, one diagram, or a whole code /
-// diagram answer, opened by double-clicking it in the answer panel. main.js
-// (createNoteWindow) hands over what to show; this page draws it, works out
-// the size it needs, and lets the note be dragged anywhere, past the top or
-// bottom of the screen too.
 (async function () {
   const $ = (id) => document.getElementById(id);
   const body = $('noteBody');
-  const CHROME_H = 28 + 12 + 2; // top bar + bottom strip + border
+  const CHROME_H = 28 + 12 + 2;
   const CHROME_W = 2;
   const SCROLLBAR = 14;
 
@@ -16,7 +11,6 @@
 
   const langOf = (el) => ((el && el.className) || '').match(/language-([\w+#.-]+)/)?.[1] || '';
 
-  // Code: line numbers, colors, never wrapped (the note grows to the longest line).
   function renderCode() {
     const code = String(data.code || '').replace(/\s+$/, '');
     const lang = data.lang || (window.aceGuessLang ? window.aceGuessLang(code) : '');
@@ -42,8 +36,6 @@
     return { width: Math.max(300, width), height };
   }
 
-  // Diagram: as big as it was drawn (small ones a little bigger), at most the
-  // screen; it then fills the note and keeps its shape when the note is resized.
   function renderDiagram() {
     $('noteKind').innerHTML = aceIcon('diagram');
     $('noteTitle').textContent = data.title || 'Diagram';
@@ -63,14 +55,13 @@
       if (vb && vb.width && vb.height) { w = vb.width; h = vb.height; }
     }
     if (!w || !h) { w = 640; h = 420; }
-    const PAD = 24; // .note-diagram padding, both sides
+    const PAD = 24;
     const roomW = max.width - CHROME_W - PAD, roomH = max.height - CHROME_H - PAD;
-    let scale = Math.min(1.6, Math.max(1, 520 / w)); // lift small diagrams to a readable size
+    let scale = Math.min(1.6, Math.max(1, 520 / w));
     scale = Math.min(scale, roomW / w, roomH / h);
     return { width: Math.round(w * scale) + CHROME_W + PAD, height: Math.round(h * scale) + CHROME_H + PAD };
   }
 
-  // A whole answer: its text, its code (colored) and its diagrams.
   function renderAnswer() {
     $('noteKind').innerHTML = aceIcon(data.mode === 'DIAGRAM' ? 'diagram' : 'code');
     $('noteTitle').textContent = data.title || 'Answer';
@@ -91,7 +82,6 @@
     });
     body.appendChild(box);
     copyText = blocks.join('\n\n');
-    // As wide as its widest code line (at least 520), then as tall as it is.
     let widest = 0;
     box.querySelectorAll('pre').forEach((pre) => {
       pre.style.width = 'max-content';
@@ -109,7 +99,6 @@
   if (copyText) $('noteCopy').hidden = false;
   await window.note.fit(size);
 
-  // ── Buttons ──
   $('noteClose').addEventListener('click', () => window.note.close());
   let copiedTimer = 0;
   $('noteCopy').addEventListener('click', async () => {
@@ -121,10 +110,6 @@
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.note.close(); });
 
-  // ── Moving ──
-  // While the button is held, main.js moves the window with the real cursor
-  // (not the page's own coordinates, which lag while the window moves), and
-  // without the screen-edge limits of a normal title-bar drag.
   function wireDrag(el) {
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('button')) return;

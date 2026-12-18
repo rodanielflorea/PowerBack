@@ -1,17 +1,3 @@
-// Cross-platform keyboard injection into the foreground application.
-//
-// Windows drives a persistent PowerShell + WScript.Shell SendKeys session.
-// macOS drives a persistent `osascript -i` session using System Events
-// (requires the Accessibility permission; the first keystroke triggers the
-// OS prompt).
-// Linux spawns one injector command per key: xdotool on X11, ydotool or
-// wtype on Wayland, whichever is installed.
-//
-// All backends expose the same async surface so main.js never branches on
-// process.platform for typing:
-//   createKeyInjector() -> { init, char, special, dispose, backend, error }
-//   special names: ENTER BACKSPACE LEFT RIGHT HOME SHIFT_END
-//   pasteKeystroke()   -> one-shot Ctrl+V (Cmd+V on macOS) to the foreground app
 
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
@@ -37,7 +23,6 @@ function detectTools() {
 }
 
 function ydotoolDaemonUp() {
-  // ydotool needs ydotoold; its socket lives in the runtime dir (or /tmp).
   const candidates = [
     `${process.env.XDG_RUNTIME_DIR || ''}/.ydotool_socket`,
     '/tmp/.ydotool_socket',
@@ -45,8 +30,6 @@ function ydotoolDaemonUp() {
   return candidates.some((p) => p && fs.existsSync(p));
 }
 
-// Which Linux injector applies right now. On Wayland xdotool only reaches
-// XWayland windows, so native Wayland tools are preferred when present.
 function pickLinuxBackend() {
   const t = detectTools();
   const wayland = (process.env.XDG_SESSION_TYPE || '').toLowerCase() === 'wayland' || !!process.env.WAYLAND_DISPLAY;
@@ -74,16 +57,10 @@ function run(cmd, args) {
   });
 }
 
-// Linux input-event key codes (input-event-codes.h) for ydotool.
 const YDO_CODES = { ENTER: 28, BACKSPACE: 14, LEFT: 105, RIGHT: 106, HOME: 102, END: 107, LEFTSHIFT: 42, LEFTCTRL: 29, V: 47 };
-// XKB keysym names for xdotool / wtype.
 const XKB_NAMES = { ENTER: 'Return', BACKSPACE: 'BackSpace', LEFT: 'Left', RIGHT: 'Right', HOME: 'Home', END: 'End' };
-// macOS virtual key codes for System Events `key code`.
 const MAC_CODES = { ENTER: 36, BACKSPACE: 51, LEFT: 123, RIGHT: 124, HOME: 115, END: 119 };
-// Windows SendKeys tokens.
 const WIN_TOKENS = { ENTER: '{ENTER}', BACKSPACE: '{BACKSPACE}', LEFT: '{LEFT}', RIGHT: '{RIGHT}', HOME: '{HOME}', SHIFT_END: '+{END}' };
-
-// ── Windows backend (persistent PowerShell session) ───────────────────────────
 
 const WIN_SENDKEY_MAP = {
   '\n': '{ENTER}', '{': '{{}', '}': '{}}',
@@ -105,13 +82,11 @@ function createWindowsInjector() {
       proc = spawn('powershell.exe',
         ['-NonInteractive', '-ExecutionPolicy', 'Bypass', '-NoProfile', '-Command', '-'],
         { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-      // Init WScript.Shell and wait for sentinel so the first SendKeys fires
-      // only after init.
       await psWrite('Add-Type -AssemblyName System.Windows.Forms; $wsh = New-Object -ComObject WScript.Shell; Write-Host "ACE_READY"');
       await new Promise((resolve) => {
         const onData = (d) => { if (String(d).includes('ACE_READY')) { proc.stdout.off('data', onData); resolve(); } };
         proc.stdout.on('data', onData);
-        setTimeout(resolve, 2000); // fallback
+        setTimeout(resolve, 2000);
       });
       return { ok: true };
     },
@@ -122,8 +97,6 @@ function createWindowsInjector() {
     },
   };
 }
-
-// ── macOS backend (persistent osascript session) ──────────────────────────────
 
 function createMacInjector() {
   let proc = null;
@@ -141,8 +114,6 @@ function createMacInjector() {
     },
     char(ch) { return write(`tell application "System Events" to keystroke "${esc(ch)}"`); },
     special(name) {
-      // Line start / select to line end are ⌘← and ⌘⇧→ on a Mac: Home and End
-      // only scroll in browser editors (CoderPad, LeetCode…) and TextEdit.
       if (name === 'HOME') return write('tell application "System Events" to key code 123 using command down');
       if (name === 'SHIFT_END') return write('tell application "System Events" to key code 124 using {command down, shift down}');
       return write(`tell application "System Events" to key code ${MAC_CODES[name]}`);
@@ -152,8 +123,6 @@ function createMacInjector() {
     },
   };
 }
-
-// ── Linux backends (one short-lived command per key) ──────────────────────────
 
 function createLinuxInjector() {
   const backend = pickLinuxBackend();
@@ -202,8 +171,6 @@ function createKeyInjector() {
   if (process.platform === 'darwin') return createMacInjector();
   return createLinuxInjector();
 }
-
-// ── One-shot paste keystroke (Ctrl+V / Cmd+V) ─────────────────────────────────
 
 function pasteKeystroke() {
   if (process.platform === 'win32') {

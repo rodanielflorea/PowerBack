@@ -3,15 +3,12 @@ const path = require('path');
 const sharp = require('sharp');
 const pngToIco = require('png-to-ico').default || require('png-to-ico');
 
-// Source raster image for the app icon. Drop a square PNG here to change the icon.
 const SRC = path.join(__dirname, '..', 'build', 'icon-source.png');
 const PNG = path.join(__dirname, '..', 'build', 'icon.png');
 const ICO = path.join(__dirname, '..', 'build', 'icon.ico');
 
 const SIZES = [16, 24, 32, 48, 64, 128, 256];
 
-// Resize to a square, preserving aspect ratio with transparent padding so a
-// non-square source isn't distorted.
 function square(size) {
   return sharp(SRC)
     .resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
@@ -26,9 +23,6 @@ function isFresh(out) {
   }
 }
 
-// Windows Explorer / COM Surrogate (dllhost) memory-maps .ico files for
-// thumbnails. Overwrite then fails with UNKNOWN / "user-mapped section",
-// but renaming the locked file still works.
 function writeFileReplace(dest, data) {
   const tmp = `${dest}.tmp`;
   const bak = `${dest}.bak`;
@@ -40,7 +34,6 @@ function writeFileReplace(dest, data) {
       try {
         if (fs.existsSync(bak)) fs.unlinkSync(bak);
       } catch {
-        /* leftover bak from a previous run */
       }
       fs.renameSync(dest, bak);
     }
@@ -49,7 +42,6 @@ function writeFileReplace(dest, data) {
   try {
     if (fs.existsSync(bak)) fs.unlinkSync(bak);
   } catch {
-    /* bak may still be mapped; harmless leftover */
   }
 }
 
@@ -62,7 +54,6 @@ function writeFileReplace(dest, data) {
     console.log('Icons up to date');
     return;
   }
-  // 512px: electron-builder's Linux targets want at least 512x512.
   const pngBuf = await square(512).toBuffer();
   writeFileReplace(PNG, pngBuf);
   console.log('Wrote', PNG);

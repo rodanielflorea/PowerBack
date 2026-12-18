@@ -1,10 +1,4 @@
-/* ============================================================
-   ACE — design system: tokens first, then the components
-   ============================================================ */
 
-/* ── 1. TOKENS ─────────────────────────────────────────────── */
-/* Dark is the default theme; <html data-theme="light"> switches to light
-   (renderer/theme.js). Components use only these tokens for color. */
 :root {
   --bg:          #0f1116;
   --surface:     #14171e;
@@ -54,7 +48,6 @@
   --t:           .14s;
   --font:        "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", Roboto, "Helvetica Neue", sans-serif;
   --mono:        ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
-  /* aliases */
   --header-bg:   var(--bg);
   color-scheme: dark;
 }
@@ -98,7 +91,6 @@
   color-scheme: light;
 }
 
-/* ── 2. BASE ───────────────────────────────────────────────── */
 [hidden] { display: none !important; }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -127,14 +119,12 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 ::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
 
-/* Line icons (icons.js): sized by font-size, colored by color. */
 .ico {
   width: 1em; height: 1em; flex-shrink: 0;
   fill: none; stroke: currentColor; stroke-width: 2;
   stroke-linecap: round; stroke-linejoin: round;
 }
 
-/* A square icon button for headers and toolbars. */
 .icon-btn {
   -webkit-app-region: no-drag;
   width: 28px; height: 28px; padding: 0; flex-shrink: 0;
@@ -145,7 +135,6 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 }
 .icon-btn:hover { background: var(--surface-2); color: var(--text); }
 
-/* ── 3. TITLEBAR ───────────────────────────────────────────── */
 .titlebar {
   height: var(--header-h);
   background: var(--bg);
@@ -203,7 +192,6 @@ input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color:
 .btn:hover { background: var(--surface-2); }
 .btn--unsupported { opacity: .35; cursor: not-allowed !important; }
 .btn--unsupported:hover { background: transparent; }
-/* Linux emulates window opacity on the page, so the page must paint its own background. */
 html { background: var(--bg); }
 .btn:active { background: var(--border); }
 
@@ -212,7 +200,6 @@ html { background: var(--bg); }
 .tb-caret .ico { font-size: 12px; }
 .tb-caret.open { background: var(--surface-2); color: var(--text); }
 .tb-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
-/* Window controls: small, like the other title-bar buttons; close turns red. */
 .win-btn { width: 24px; height: 24px; border-radius: var(--radius-sm); color: var(--muted); }
 .win-btn .ico { font-size: 14px; }
 .win-btn:hover { background: var(--surface-2); color: var(--text); }
@@ -220,30 +207,21 @@ html { background: var(--bg); }
 .win-close:hover { background: #e81123; color: #fff; }
 .win-close:active { background: #c50f1f; color: #fff; }
 
-/* ── 4. ICONS (stealth / click-through) ───────────────────── */
-/* Stealth: a crossed-out eye in green while hidden from screen capture, an
-   open eye in red while the window can be captured. */
 .stealth-btn .st-visible { display: none; color: var(--danger); }
 .stealth-btn .st-hidden { color: var(--green); }
 .stealth-btn.off .st-hidden { display: none; }
 .stealth-btn.off .st-visible { display: block; }
-/* Click-through: a plain pointer while off; a dashed amber one while clicks
-   pass through to the window behind. */
 .clickthrough-btn .ct-on { display: none; color: var(--amber); }
 .clickthrough-btn .ct-off { color: var(--muted); }
 .clickthrough-btn.on .ct-off { display: none; }
 .clickthrough-btn.on .ct-on { display: block; }
 .clickthrough-btn.on { background: var(--warn-bg); }
 .ico-thin { stroke-width: 1.5; }
-/* End session: a red power icon. */
-/* End session: "hang up", red. */
 .end-btn { color: var(--danger); }
 .end-btn .ico { font-size: 15px; }
 .end-btn:hover { background: var(--danger); color: #fff; }
 #netStatusPill { display: none !important; }
 
-/* ── 5. RIGHT RAIL ─────────────────────────────────────────── */
-/* The side toolbar, on the left under the logo. */
 .right-rail {
   position: fixed;
   top: var(--header-h); left: 0; bottom: 0;
@@ -256,8 +234,6 @@ html { background: var(--bg); }
   padding: 6px 0;
   gap: 4px;
   z-index: 10;
-  /* The rail's empty area drags the window, like the header. Its buttons and
-     the speed slider stay clickable (they are no-drag). */
   -webkit-app-region: drag;
 }
 .rail-sep { width: 16px; height: 1px; background: var(--border-hi); margin: 4px 0; }
@@ -294,7 +270,6 @@ html { background: var(--bg); }
 body:not(.in-interview) .iv-btn  { display: none !important; }
 body:not(.in-interview) .right-rail { display: none !important; }
 
-/* Model popup button in the right rail: the model's short name */
 .rail-model-btn {
   font-size: 9.5px;
   font-weight: 700;
@@ -306,7 +281,6 @@ body:not(.in-interview) .right-rail { display: none !important; }
 }
 .rail-model-btn:hover { background: var(--accent-dim); color: var(--accent-text); }
 
-/* ── Typing-speed slider (vertical) ──────────────────────────── */
 .rail-speed-wrap {
   display: flex;
   flex-direction: column;
@@ -331,7 +305,6 @@ body:not(.in-interview) .right-rail { display: none !important; }
   -webkit-app-region: no-drag;
 }
 
-/* ── 6. REC DOT ────────────────────────────────────────────── */
 .rec-dot {
   width: 10px; height: 10px;
   border-radius: 50%;
@@ -350,7 +323,6 @@ body:not(.in-interview) .right-rail { display: none !important; }
   50%      { box-shadow: 0 0 0 4px rgba(220,38,38,0); }
 }
 
-/* ── 7. SETTINGS OVERLAY ───────────────────────────────────── */
 .settings-overlay {
   position: fixed;
   top: var(--header-h); left: 0; right: 0; bottom: 0;
@@ -361,16 +333,8 @@ body:not(.in-interview) .right-rail { display: none !important; }
   justify-content: center;
   padding: 12px;
 }
-/* Electron builds the window-drag area from every element's app-region in page
-   order, whatever is drawn on top. The start screens come after Settings in
-   the page, so their drag areas (the logo, the step title bars) beat the tabs'
-   no-drag: a press on a tab over them was taken as a window drag and never
-   reached the page. While Settings is open, the screens under it take no part. */
 body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay),
 body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) * { -webkit-app-region: initial !important; }
-/* Full height, so switching tabs never moves the tab row: centred, a short
-   tab shrank the box and the tabs jumped away from the pointer (the next
-   click landed on the backdrop and closed Settings). */
 .settings-modal {
   width: 100%;
   max-width: 560px;
@@ -398,8 +362,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   flex-shrink: 0;
 }
 
-/* Tabs wrap onto a second row in a narrow window: with a hidden horizontal
-   scroll the last ones (Guide) sat past the edge and could not be clicked. */
 .settings-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -472,7 +434,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   line-height: 1.5;
 }
 
-/* ── 8. FORM FIELDS ────────────────────────────────────────── */
 .field { margin-bottom: 12px; }
 
 .field label {
@@ -563,7 +524,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
 .url-add button:hover,
 .path-row button:hover { background: var(--accent-hover); }
 
-/* ── 9. ACTION BUTTONS ─────────────────────────────────────── */
 .action-btn {
   -webkit-app-region: no-drag;
   height: 32px;
@@ -596,7 +556,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
 }
 .action-btn-secondary:hover { background: var(--danger-bg); border-color: var(--rec-on); }
 
-/* ── 10. PILLS & HEADER WIDGETS ────────────────────────────── */
 .net-status-pill {
   width: auto;
   padding: 0 8px;
@@ -656,7 +615,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   50%      { opacity: 0.5; transform: scale(0.85); }
 }
 
-/* ── 11. ANSWER MAIN ───────────────────────────────────────── */
 .answer-main {
   position: fixed;
   top: var(--header-h);
@@ -706,7 +664,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   border-radius: var(--radius-sm);
   padding: 0 22px 0 8px;
 }
-/* ── Mode segmented control ─────────────────────────────────── */
 .mode-seg {
   display: flex;
   flex-shrink: 0;
@@ -762,14 +719,12 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
 
 .answer-spacer { flex-shrink: 0; }
 
-/* Answer bubble containing a diagram expands to fill the panel */
 .answer-a.has-diagram {
   max-width: 100%;
   width: 100%;
   box-sizing: border-box;
 }
 
-/* Mermaid diagram blocks inside answer bubbles */
 .mermaid-block {
   margin: 12px 0;
   background: #fff;
@@ -778,8 +733,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   padding: 16px;
   overflow: auto;
   text-align: center;
-  /* Scale to ~55% of the visible panel height so the diagram is large but
-     the surrounding text is still visible without scrolling too far */
   min-height: 55vh;
   max-height: 80vh;
   display: flex;
@@ -788,13 +741,10 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   box-sizing: border-box;
 }
 .mermaid-block svg {
-  /* Fill the full block width; height scales with the viewBox aspect ratio */
   width: 100%;
   height: auto;
-  /* Never let it exceed the block height */
   max-height: calc(80vh - 32px);
 }
-/* Inline diagrams are clickable to open the full-window zoom/pan viewer */
 .mermaid-block.expandable { cursor: zoom-in; position: relative; }
 .mermaid-block.expandable::after {
   content: "⤢";
@@ -813,7 +763,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
 }
 .mermaid-block.expandable:hover::after { opacity: 1; }
 
-/* ── Stealth toast — subtle auto-dismissing notice ───────────── */
 .stealth-toast {
   position: fixed;
   bottom: 16px; left: 50%;
@@ -833,7 +782,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
 }
 .stealth-toast--show { opacity: 0.96; transform: translateX(-50%) translateY(0); }
 
-/* ── Full-window diagram zoom/pan viewer ─────────────────────── */
 .diagram-overlay {
   -webkit-app-region: no-drag;
   position: fixed;
@@ -898,7 +846,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   user-select: none;
   pointer-events: none;
 }
-/* Size only — color is set dynamically by applyDiagramContrast() */
 .mermaid-block svg text {
   font-size: 14px !important;
   font-family: system-ui, sans-serif !important;
@@ -908,18 +855,15 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   font-size: 14px !important;
   font-family: system-ui, sans-serif !important;
 }
-/* Make arrow/edge lines thicker so they're clearly visible */
 .mermaid-block svg .edgePath path,
 .mermaid-block svg .flowchart-link {
   stroke-width: 2px !important;
 }
-/* Cluster/subgraph label contrast */
 .mermaid-block svg .cluster rect {
   fill: #f1f5f9 !important;
   stroke: #94a3b8 !important;
   stroke-width: 2px !important;
 }
-/* ── Code action bar (Copy + Write to IDE) ─────────────────────── */
 .code-action-bar {
   display: flex;
   gap: 8px;
@@ -969,7 +913,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
 }
 .code-action-btn:disabled { opacity: 0.7; cursor: default; }
 
-/* ── Auto-classified mode badge ────────────────────────────────── */
 .answer-mode-badge {
   display: inline-block;
   font-size: 10px;
@@ -996,7 +939,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
   color: var(--info-text);
   border: 1px solid var(--info-border);
 }
-/* Project mode: a dot shows whether VS Code is connected. */
 .mode-seg-btn--project::before {
   position: absolute; top: 3px; right: 3px; margin: 0 !important;
   content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 3px;
@@ -1004,8 +946,6 @@ body:has(#settingsOverlay:not([hidden])) :is(.setup-overlay, .welcome-overlay) *
 }
 .mode-seg-btn--project.mode-seg-btn--live::before { background: var(--green, #16a34a); }
 
-
-/* ── In-answer presenter script block ──────────────────────────── */
 .answer-script {
   margin-top: 16px;
   border-top: 2px solid var(--border);
@@ -1137,14 +1077,11 @@ textarea.meet-editbox {
   box-shadow: var(--shadow-sm);
 }
 .meet-live .meet-text { opacity: 0.82; }
-/* One bubble per submission, one line per speaker turn: "Name : words". */
 .meet-line + .meet-line { margin-top: 5px; }
 .meet-name { font-weight: 700; }
 .meet-name::after { content: " : "; font-weight: 400; opacity: 0.85; }
-/* Words not confirmed yet (interim). */
 .meet-line-live .meet-words { opacity: 0.72; }
 
-/* Question bubble — user, right-aligned */
 .answer-q {
   align-self: flex-end;
   max-width: 84%;
@@ -1159,7 +1096,6 @@ textarea.meet-editbox {
   box-shadow: var(--shadow-sm);
 }
 
-/* Edit / Resend controls on the question bubble — shown on hover */
 .answer-q-actions {
   display: flex;
   justify-content: flex-end;
@@ -1187,7 +1123,6 @@ textarea.meet-editbox {
 .answer-q-action:hover { background: rgba(255, 255, 255, 0.34); }
 .answer-q-action--send { width: auto; padding: 0 10px; font-size: 11px; font-weight: 600; }
 
-/* Inline question editor (ChatGPT-style edit-in-bubble) */
 .answer-q-editor { display: flex; flex-direction: column; gap: 6px; }
 .answer-q-edit {
   width: 100%;
@@ -1208,7 +1143,6 @@ textarea.meet-editbox {
 .answer-q-edit:focus { border-color: rgba(255, 255, 255, 0.7); }
 .answer-q-edit-row { display: flex; justify-content: flex-end; gap: 4px; }
 
-/* Answer bubble — AI, left-aligned */
 .answer-a {
   align-self: flex-start;
   max-width: 92%;
@@ -1216,7 +1150,6 @@ textarea.meet-editbox {
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
   color: var(--text);
-  /* Settings → Appearance → Answer text size */
   font-size: calc(14px * var(--answer-scale, 1.1));
   line-height: 1.6;
   padding: 10px 14px;
@@ -1225,18 +1158,14 @@ textarea.meet-editbox {
   word-break: break-word;
   box-shadow: var(--shadow-sm);
 }
-/* Once streaming ends the element gets rendered HTML — disable pre-wrap */
 .answer-a:not(.streaming) { white-space: normal; }
 
-/* Reading marker: sentences already read aloud are dimmed, the next one is marked. */
 .read-s { transition: opacity .25s ease, background-color .25s ease; cursor: pointer; border-radius: 3px; }
 .read-done { opacity: 0.38; }
 .read-now { background: var(--accent-dim); box-shadow: 0 0 0 2px var(--accent-dim); }
 
-/* Streaming child div — block container for streamed text, inherits pre-wrap from parent */
 .answer-stream { display: block; }
 
-/* Markdown styles scoped to answer bubbles */
 .answer-a h1,.answer-a h2,.answer-a h3,.answer-a h4 {
   margin: 10px 0 4px;
   font-weight: 600;
@@ -1294,7 +1223,6 @@ textarea.meet-editbox {
 }
 @keyframes answer-caret { 50% { opacity: 0; } }
 
-/* ── 12. COMPOSER ──────────────────────────────────────────── */
 .answer-composer {
   flex-shrink: 0;
   display: flex;
@@ -1346,7 +1274,6 @@ textarea.meet-editbox {
 .answer-send-btn:active { transform: translateY(1px); }
 .answer-send-btn:disabled { background: var(--surface-2); color: var(--border-hi); transform: none; }
 
-/* Screenshot thumbnail strip */
 .composer-img-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1384,7 +1311,6 @@ textarea.meet-editbox {
 }
 .composer-thumb-wrap:hover .composer-thumb-rm { opacity: 1; }
 
-/* Images in question bubble */
 .answer-q-img-strip { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .answer-q-img {
   width: 72px; height: 72px;
@@ -1397,7 +1323,6 @@ textarea.meet-editbox {
 }
 .answer-q-img:hover { transform: scale(1.04); }
 
-/* Timestamps on message bubbles */
 .answer-time {
   font-size: 9.5px;
   opacity: 0.6;
@@ -1410,7 +1335,6 @@ textarea.meet-editbox {
 .answer-q-img-tag { opacity: 0.7; }
 .answer-main.composer-dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
 
-/* ── Supporter: the speaker's screen ─────────────────────────── */
 .screen-view {
   display: flex; flex-direction: column; flex-shrink: 0;
   margin: 8px 10px 0;
@@ -1459,7 +1383,6 @@ textarea.meet-editbox {
   font-size: 11px; white-space: nowrap; pointer-events: none;
 }
 
-/* ── 13. CHAT MAIN ─────────────────────────────────────────── */
 .chat-main {
   position: fixed;
   top: var(--header-h);
@@ -1555,19 +1478,13 @@ textarea.meet-editbox {
   animation: chatMsgIn 160ms var(--ease);
 }
 .chat-msg-image.from-them { align-self: flex-start; }
-/* width/height auto keeps the picture's own ratio; the flex row never squashes it. */
 .chat-msg-image img { display: block; width: auto; height: auto; max-width: 100%; max-height: 240px; border-radius: var(--radius-sm); }
 
-/* One message = a row (bubble + its time), never shrunk by the flex column, so
-   several images each keep their full height and the list just scrolls. */
 .chat-row { display: flex; flex-direction: column; gap: 4px; flex: 0 0 auto; }
 .chat-row.from-me { align-items: flex-end; }
 .chat-row.from-them { align-items: flex-start; }
-/* The bubble and its hover actions (edit / delete) side by side. */
 .chat-bubble-wrap { display: flex; align-items: center; gap: 4px; max-width: 100%; }
 .chat-row.from-me .chat-bubble-wrap { flex-direction: row-reverse; }
-/* Scoped to a message row: the message box's Send / Attach holder is also
-   .chat-actions, and an unscoped opacity: 0 here made those two invisible. */
 .chat-row .chat-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 120ms ease; flex: none; }
 .chat-row:hover .chat-actions { opacity: 1; }
 .chat-action-btn {
@@ -1662,7 +1579,6 @@ textarea.meet-editbox {
   box-shadow: var(--shadow);
 }
 
-/* ── 14. SETUP OVERLAY ─────────────────────────────────────── */
 .setup-overlay {
   position: fixed;
   top: var(--header-h); left: 0; right: 0; bottom: 0;
@@ -1670,7 +1586,6 @@ textarea.meet-editbox {
   z-index: 20;
   overflow-y: auto;
   overflow-x: hidden;
-  /* padding-bottom gives breathing room so START button is never flush with edge */
   padding: 16px 16px 28px;
 }
 
@@ -1681,7 +1596,6 @@ textarea.meet-editbox {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  /* min-height ensures short windows still show a scrollable full layout */
   min-height: min-content;
 }
 
@@ -1716,7 +1630,6 @@ textarea.meet-editbox {
 .setup-gear-btn:hover,
 .setup-back-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-hi); }
 
-/* ── Mode-select (welcome) ──────────────────────────────────── */
 .mode-select-card { max-width: 560px; }
 .mode-choice-cards { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 16px; }
 @media (min-width: 620px) { .mode-choice-cards { grid-template-columns: 1fr 1fr; } }
@@ -1760,7 +1673,6 @@ textarea.meet-editbox {
 }
 .mode-choice-card--disabled:hover .mode-choice-arrow { color: var(--border-hi); transform: none; }
 
-/* ── Welcome screen ─────────────────────────────────────────── */
 .welcome-hero { text-align: center; padding: 8px 0 4px; -webkit-app-region: drag; }
 .welcome-logo {
   width: 64px; height: 64px; margin: 0 auto 14px; padding: 13px; border-radius: 18px;
@@ -1779,9 +1691,7 @@ textarea.meet-editbox {
 }
 .link-btn:hover { text-decoration: underline; }
 
-/* ── Wizard: stage cards, nav, profile labels, salary ───────── */
 .stage-cards { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 8px; }
-/* Meeting groups: an accordion, one group open at a time (details[name]). */
 .stage-group { margin-top: 6px; }
 .stage-group-head {
   -webkit-app-region: no-drag;
@@ -1821,8 +1731,6 @@ textarea.meet-editbox {
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--surface-2);
 }
-/* Scrolled up under the title bar: no drag/no-drag area of its own (see
-   renderer.js, keepTitlebarDraggable). */
 .under-titlebar { -webkit-app-region: initial !important; }
 .stage-group > .stage-cards { margin-top: 8px; }
 .stage-card {
@@ -1843,7 +1751,6 @@ textarea.meet-editbox {
 }
 .stage-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stage-name { font-size: 13px; font-weight: 600; }
-/* Only the chosen tile shows its description, so the list stays short. */
 .stage-desc {
   font-size: 12px; color: var(--muted); line-height: 1.4;
   max-height: 0; opacity: 0; overflow: hidden;
@@ -1868,8 +1775,6 @@ textarea.meet-editbox {
 .wizard-dots i.on { background: var(--accent); }
 .wizard-dots i.on:last-of-type, .wizard-dots i.on:not(:has(+ i.on)) { width: 16px; }
 
-/* Next / Start: the primary button, with an arrow that moves on hover and a
-   ripple from the point clicked (renderer.js adds the ripple). */
 .wizard-next {
   -webkit-app-region: no-drag;
   position: relative; overflow: hidden;
@@ -1909,10 +1814,8 @@ textarea.meet-editbox {
 .salary-row .csel { flex: 1; min-width: 0; }
 .salary-row .csel-btn { padding: 8px 26px 8px 10px; font-size: 13px; border-radius: var(--radius-sm); }
 
-/* ── Profile inputs on the new-session page ───────────────────── */
 .setup-profile-row { margin: 4px 0 12px; }
 .profile-picker { display: flex; gap: 6px; align-items: stretch; margin: 8px 0; }
-/* Save bar under the profile fields, and the in-place delete question. */
 .profile-savebar, .profile-delete-confirm {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   margin-top: 10px; padding: 8px 10px;
@@ -1954,14 +1857,11 @@ textarea.meet-editbox {
   outline: none;
 }
 .profile-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
-/* Company/position fields in the end-session modal */
 .end-fields { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 14px; }
-/* Timezone custom-select should match the sibling text inputs */
 .profile-tz-select { display: none; }
 .profile-inputs .csel { display: block; width: 100%; }
 .profile-inputs .csel-btn { padding: 8px 26px 8px 10px; font-size: 13px; border-radius: var(--radius-sm); }
 
-/* ── Continue page (left list + right materials) ──────────────── */
 .continue-card { max-width: 720px; width: 92vw; height: 100%; }
 .continue-body { flex: 1; display: grid; grid-template-columns: 200px 1fr; gap: 14px; margin-top: 12px; min-height: 0; }
 .continue-left { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
@@ -1997,7 +1897,6 @@ textarea.meet-editbox {
   flex-direction: column;
   gap: 8px;
 }
-/* Compact upload zones inside the continue page's right detail panel */
 .upload-grid--continue { gap: 6px; }
 .upload-grid--continue .upload-zone { padding: 8px 10px; min-height: 0; }
 .upload-zone {
@@ -2006,7 +1905,7 @@ textarea.meet-editbox {
   border: 1.5px dashed var(--border-hi);
   border-radius: var(--radius);
   padding: 14px 12px;
-  min-height: 78px;    /* empty state height; grows with content */
+  min-height: 78px;
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
@@ -2037,11 +1936,10 @@ textarea.meet-editbox {
   border-radius: 99px;
   padding: 1px 5px 1px 9px;
   font-size: 10.5px;
-  min-width: 0;        /* allow flex child to shrink */
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
 }
-/* The text label inside the chip must truncate, not the flex container itself */
 .upload-chip-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2078,7 +1976,6 @@ textarea.meet-editbox {
   color: var(--text-2);
 }
 
-/* Saved-session picker on the setup screen */
 .setup-sessions { margin: 4px 0 14px; }
 .session-list {
   display: flex;
@@ -2148,7 +2045,6 @@ textarea.meet-editbox {
   background: var(--accent-dim);
 }
 
-/* Selected state — driven by JS adding .role-card--active */
 .role-card--active {
   border-color: var(--accent);
   background: var(--accent-dim);
@@ -2287,7 +2183,6 @@ textarea.meet-editbox {
 .setup-tab-pane[hidden] { display: none; }
 .setup-tab-pane { display: flex; flex-direction: column; gap: 10px; }
 
-/* ── 15. MODAL ─────────────────────────────────────────────── */
 .modal-overlay {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -2334,7 +2229,6 @@ textarea.meet-editbox {
 }
 .modal-title { margin: 0; font-size: 14.5px; font-weight: 650; }
 .modal-body { padding: 10px 16px 14px; font-size: 12.5px; line-height: 1.55; }
-/* Share link for the uploaded session bundle — must show the whole URL. */
 .upload-link { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .modal-lead { margin: 0 0 10px; color: var(--muted); }
 
@@ -2391,22 +2285,16 @@ textarea.meet-editbox {
 .modal-btn-primary:disabled:hover { background: var(--accent); }
 .modal-icon--info { background: var(--accent-dim); color: var(--accent-text); }
 
-/* Update question: how far the download is */
 .update-progress-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .update-progress-fill { height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .3s var(--ease); }
-/* installing: the length is not known */
 .update-progress-fill.is-unknown { width: 40%; animation: updateSlide 1.2s ease-in-out infinite; }
 @keyframes updateSlide { from { margin-left: -40%; } to { margin-left: 100%; } }
 .update-progress-text { margin-top: 6px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-/* Above every other layer of the page, below the header: hide, quit and
-   click-through stay within reach while the question is shown. */
 #updateModal { top: var(--header-h); z-index: 70; }
-/* fits a low window; long words wrap */
 #updateModal .modal-card { display: flex; flex-direction: column; max-height: 100%; }
 #updateModal .modal-header, #updateModal .modal-actions { flex-shrink: 0; }
 #updateModal .modal-body { overflow-y: auto; min-height: 0; overflow-wrap: anywhere; }
 
-/* ── 16. TOASTS ────────────────────────────────────────────── */
 .toast-container {
   position: fixed;
   top: calc(var(--header-h) + 8px); left: 50%;
@@ -2444,7 +2332,6 @@ textarea.meet-editbox {
 @keyframes toastIn  { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes toastOut { to   { opacity: 0; transform: translateY(-8px); } }
 
-/* ── 17. WELCOME OVERLAY ───────────────────────────────────── */
 .welcome-overlay {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -2494,7 +2381,6 @@ textarea.meet-editbox {
 }
 .welcome-dismiss:hover { background: var(--accent-hover); }
 
-/* ── 18. HELP ALERT ────────────────────────────────────────── */
 .help-alert {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -2552,7 +2438,6 @@ textarea.meet-editbox {
 }
 .help-alert-dismiss:hover { filter: brightness(1.1); }
 
-/* ── 19. VB-CABLE NUDGE ────────────────────────────────────── */
 .cable-nudge {
   position: fixed;
   top: var(--header-h);
@@ -2581,7 +2466,6 @@ textarea.meet-editbox {
   color: var(--warn-text); font-size: 14px; padding: 0 4px; display: inline-flex;
 }
 
-/* ── 20. LOG / UPDATER ─────────────────────────────────────── */
 .log-box {
   margin-top: 8px;
   border: 1px solid var(--border);
@@ -2651,7 +2535,6 @@ textarea.meet-editbox {
   font-size: 11px;
 }
 
-/* ── 21. HOTKEYS ───────────────────────────────────────────── */
 .hotkey-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .hotkey-row {
   display: flex; align-items: center; gap: 6px;
@@ -2691,7 +2574,6 @@ textarea.meet-editbox {
 }
 .hotkey-actions button:hover { background: var(--surface); color: var(--text); }
 
-/* ── 22. STATUS / NETWORK ──────────────────────────────────── */
 .status-row {
   margin-top: 8px;
   display: flex; align-items: center; gap: 8px;
@@ -2773,7 +2655,6 @@ textarea.meet-editbox {
 .net-cable-status.warn { color: var(--amber); }
 .net-cable-status.err  { color: var(--rec-on); }
 
-/* ── 23. RANGE / LEVEL METER ───────────────────────────────── */
 .field input[type="range"] { width: 100%; -webkit-app-region: no-drag; }
 .range-value { font-size: 11px; color: var(--muted); text-align: right; margin-top: -2px; }
 
@@ -2788,7 +2669,6 @@ textarea.meet-editbox {
   transition: width .06s linear;
 }
 
-/* ── 24. PROMPT MANAGEMENT ─────────────────────────────────── */
 .prompt-list { display: flex; flex-direction: column; gap: 6px; }
 .prompt-item {
   display: flex; align-items: center; gap: 6px;
@@ -2819,7 +2699,6 @@ textarea.meet-editbox {
 }
 #promptTextInput:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
 
-/* ── 25. CUSTOM SELECT ─────────────────────────────────────── */
 .csel { position: relative; display: inline-block; width: 100%; }
 .csel.is-disabled { opacity: 0.55; pointer-events: none; }
 .csel-btn {
@@ -2867,7 +2746,6 @@ textarea.meet-editbox {
 .field .csel { display: block; }
 .field .csel .csel-btn { display: block; }
 
-/* ── 26. HELP CONTENT ──────────────────────────────────────── */
 .help-section h4  { font-size: 12px; margin: 12px 0 4px; color: var(--text); font-weight: 600; }
 .help-section p   { line-height: 1.55; margin: 8px 0; font-size: 12px; }
 .help-section ul,
@@ -2892,14 +2770,12 @@ textarea.meet-editbox {
 .help-steps { padding-left: 20px; margin: 8px 0; font-size: 12px; }
 .help-steps li { margin-bottom: 5px; line-height: 1.5; }
 
-/* ── 27. BODY STATE CLASSES ────────────────────────────────── */
 body.in-interview .tab-btn[data-tab="general"],
 body.in-interview .settings-tab[data-tab="general"],
 body.in-interview .setup-only { display: none !important; }
 
 body.role-supporter .rec-btn { display: none !important; }
 
-/* ── 28. MISC ──────────────────────────────────────────────── */
 .save-flash { animation: saveFlash 1.2s var(--ease); }
 @keyframes saveFlash {
   0%,100% { background: var(--bg); }
@@ -2908,7 +2784,6 @@ body.role-supporter .rec-btn { display: none !important; }
 
 .answer-main.composer-dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
 
-/* ── First-run tour ─────────────────────────────────────────── */
 #tour { position: fixed; inset: 0; z-index: 60; }
 .tour-spot {
   position: fixed; border-radius: 12px; pointer-events: none;
@@ -2940,7 +2815,6 @@ body.role-supporter .rec-btn { display: none !important; }
 .tour-back:disabled { opacity: .4; cursor: default; }
 .tour-next { padding: 7px 16px; font-size: 13px; }
 
-/* ── Session history modal ─────────────────────────────────── */
 .history-icon { width: 16px; height: 16px; display: block; }
 .history-icon path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .history-body { display: flex; flex-direction: column; gap: 10px; }
@@ -2966,7 +2840,6 @@ body.role-supporter .rec-btn { display: none !important; }
 .history-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .history-empty { text-align: center; padding: 14px 0; }
 
-/* ── System check ──────────────────────────────────────────── */
 .diag-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .diag-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--elev); }
 .diag-icon { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #fff; }
@@ -2976,7 +2849,6 @@ body.role-supporter .rec-btn { display: none !important; }
 .diag-detail { font-size: 12px; color: var(--muted); }
 .diag-fix { font-size: 12px; color: var(--text); margin-top: 3px; }
 
-/* History rows: item + delete */
 .history-row { display: flex; align-items: stretch; gap: 6px; }
 .history-row .history-item { flex: 1; }
 .history-del {
@@ -2987,8 +2859,6 @@ body.role-supporter .rec-btn { display: none !important; }
 }
 .history-del:hover { background: var(--danger-bg); color: var(--rec-on); border-color: var(--danger-border); }
 
-/* Recording toggle in the header: click to start/stop. Grey when idle, red
-   with a blinking dot while recording. The arrow next to it picks the screen. */
 .rec-indicator { position: relative; color: var(--muted); }
 .rec-indicator .ico { font-size: 17px; }
 .rec-indicator.recording { color: var(--rec-on); }
@@ -2996,7 +2866,6 @@ body.role-supporter .rec-btn { display: none !important; }
 .rec-indicator.recording .rec-dot-live { animation: recBlink 1s steps(1, end) infinite; }
 @keyframes recBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
-/* A small menu under a button (the recording's screen). */
 .menu-pop {
   position: fixed; z-index: 80;
   min-width: 210px; max-width: min(320px, calc(100vw - 12px)); padding: 4px;
@@ -3017,8 +2886,6 @@ body.role-supporter .rec-btn { display: none !important; }
 .menu-item.checked { font-weight: 600; }
 .menu-item.checked .menu-check { visibility: visible; }
 
-/* ── Supporter mode ─────────────────────────────────────────── */
-/* Join screen */
 .join-status { min-height: 18px; margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .join-status.err { color: var(--rec-on); }
 .join-status.busy { color: var(--accent-text); }
@@ -3039,7 +2906,6 @@ body.role-supporter .rec-btn { display: none !important; }
 .join-password[hidden] { display: none; }
 .join-password .hint { margin: 0; }
 
-/* Speaker: invite button and panel */
 .supporter-invite-btn { position: relative; }
 .supporter-invite-dot { position: absolute; right: 4px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: transparent; }
 .supporter-invite-btn.connected { color: var(--green); }
@@ -3066,7 +2932,6 @@ body.role-supporter .supporter-invite-btn { display: none !important; }
 .supporter-panel-status { margin: 0; font-weight: 600; }
 .supporter-panel-status.connected { color: var(--green); }
 
-/* Supporter: the connection bar at the top of the column */
 body.role-supporter #recGroup,
 body.role-supporter .rail-model-btn,
 body.role-supporter .rail-speed-wrap { display: none !important; }
@@ -3102,13 +2967,11 @@ body.role-supporter .rail-speed-wrap { display: none !important; }
 .supporter-sound-btn.muted .snd-on { display: none; }
 .supporter-sound-btn.muted .snd-off { display: inline; }
 
-/* Supporter: their answer panel on the left, the chat column on the right */
 :root { --sup-pane-w: 300px; }
 body.side-pane-open .answer-main { right: var(--sup-pane-w); }
 body.side-pane-open .chat-main { left: auto; right: 0; width: var(--sup-pane-w); border-left: 1px solid var(--border); }
 body.side-pane-open .cable-nudge { right: var(--sup-pane-w); }
 body.in-interview .cable-nudge { left: var(--rail-w); }
-/* The interviewer's column: just the chat, with its own message box. */
 body.role-speaker .chat-main .supporter-bar,
 body.role-speaker .chat-main .mic-mode-banner,
 body:not(.role-supporter) .chat-main .screen-view { display: none !important; }
@@ -3133,7 +2996,6 @@ body.side-pane-open .chat-clear-btn:hover { background: var(--danger-bg); color:
 body.side-pane-open .chat-pane-close:hover { background: var(--surface-2); color: var(--text); }
 body.side-pane-open .chat-empty { margin: auto; text-align: center; color: var(--muted); }
 
-/* ── Display cards: a small picture of each display ─────────── */
 .disp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .disp-card {
   -webkit-app-region: no-drag;
@@ -3165,14 +3027,12 @@ body.side-pane-open .chat-empty { margin: auto; text-align: center; color: var(-
 .disp-card.active .disp-thumb { outline: 2px solid var(--accent); box-shadow: 0 0 0 4px var(--accent-dim); }
 .disp-card.active .disp-cap { color: var(--accent-text); }
 
-/* The recording's screen: in the menu under the record button, and in Settings */
 #recDisplayMenu { width: 300px; max-width: calc(100vw - 12px); padding: 6px 10px 10px; }
 #recDisplayMenu .menu-head { padding: 4px 0 8px; }
 #recDisplayMenu .disp-cards { grid-template-columns: repeat(2, 1fr); }
 #recordDisplayField .csel { display: none !important; }
 .disp-cards--field { margin-top: 2px; }
 
-/* The supporter: pictures of the speaker's displays under the preview */
 .screen-picker { padding: 8px; background: #12151c; border-top: 1px solid #1f2430; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
 .screen-picker[hidden] { display: none !important; }
 .screen-view.collapsed .screen-picker { display: none !important; }
@@ -3184,7 +3044,6 @@ body.side-pane-open .chat-empty { margin: auto; text-align: center; color: var(-
 .screen-picker .disp-on { right: 4px; top: 4px; width: 16px; height: 16px; font-size: 10px; }
 .screen-picker .disp-card.active .disp-cap { color: #fff; }
 
-/* Appearance: Dark / Light / System */
 .theme-seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius); }
 .theme-seg button {
   -webkit-app-region: no-drag; height: 28px; padding: 0 14px;
@@ -3197,8 +3056,6 @@ body.side-pane-open .chat-empty { margin: auto; text-align: center; color: var(-
 #textScaleSeg button { padding: 0 8px; flex: 1 0 auto; }
 :root { --answer-scale: 1.1; }
 
-/* New transcript arrived below the answer being read: the answer stays put and
-   this button offers the rest (renderer.js, revealMeetBubble). */
 .answer-jump {
   -webkit-app-region: no-drag;
   position: absolute; left: 12px; right: 12px; z-index: 6;
@@ -3213,12 +3070,8 @@ body.side-pane-open .chat-empty { margin: auto; text-align: center; color: var(-
 .answer-jump span { flex: 1; min-width: 0; overflow: hidden; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .answer-jump .ico { font-size: 15px; color: var(--accent-text); }
 .answer-jump:hover { background: var(--surface-2); }
-/* The VB-Cable banner sits under the title bar; the panels below move down
-   instead of being covered. */
-/* Transcription lost its connection and is retrying (renderer.js). */
 .rec-btn.reconnecting { background: var(--warn-bg); color: var(--amber); box-shadow: inset 0 0 0 1px var(--warn-border); }
 .rec-btn.reconnecting .mic-icon { animation: micBlink 1s ease-in-out infinite; }
-/* Capture the screen (an area, or all of it) into the question. */
 .capture-btns { display: flex; flex-direction: column; gap: 4px; flex: none; }
 .capture-btn {
   -webkit-app-region: no-drag;
@@ -3229,11 +3082,8 @@ body.side-pane-open .chat-empty { margin: auto; text-align: center; color: var(-
   transition: background var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease);
 }
 .capture-btn:hover { background: var(--surface-2); color: var(--accent-text); border-color: var(--border-hi); }
-/* A supporter's box asks the speaker's AI, which cannot see the supporter's screen. */
 body.role-supporter .capture-btns { display: none; }
-/* See-through: a button in the title bar, the slider in its panel. */
 .opacity-btn { color: var(--muted); }
-/* Theme button: the sun in the dark theme (go light), the moon in the light one. */
 .theme-btn { color: var(--muted); }
 .theme-btn .ico { font-size: 15px; }
 .theme-btn .th-to-light { display: none; }
@@ -3244,11 +3094,7 @@ body.role-supporter .capture-btns { display: none; }
 .opacity-pop { width: 230px; padding: 10px 14px 12px; }
 .opacity-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 #opacityVal { color: var(--accent-text); font-variant-numeric: tabular-nums; }
-/* Transparent layer under any pop-up panel: an outside click closes the panel,
-   even over the window-drag header/rail. Sits just below .menu-pop (z 80). */
 .pop-backdrop { position: fixed; inset: 0; z-index: 79; background: transparent; -webkit-app-region: no-drag; }
-/* The track stays a thin 6px line, but padding makes the whole row clickable so
-   a single click anywhere along it sets the value at that point. */
 .opacity-pop .slider {
   width: 100%; min-width: 0; height: 6px; margin: 0; cursor: pointer;
   padding: 8px 0; box-sizing: content-box;
@@ -3262,7 +3108,6 @@ body.role-supporter .capture-btns { display: none; }
   background: var(--elev); border: 2px solid var(--accent); box-shadow: var(--shadow-sm);
 }
 .opacity-hint { margin-top: 12px; font-size: 11px; color: var(--muted); }
-/* An answer written before the call for a question like the one asked. */
 .answer-prepared-tag {
   align-self: flex-start;
   display: inline-flex; align-items: center; gap: 5px;
@@ -3271,7 +3116,6 @@ body.role-supporter .capture-btns { display: none; }
 }
 .answer-prepared-tag .ico { font-size: 12px; }
 
-/* ── Remote control banner (speaker) ─────────────────────────── */
 .control-banner {
   position: fixed; top: calc(var(--header-h) + 6px); left: 8px; right: 8px; z-index: 950;
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
@@ -3300,7 +3144,6 @@ body.role-supporter .capture-btns { display: none; }
 .control-btn--allow:hover { background: var(--accent-hover); }
 .control-btn--stop { background: var(--danger); border-color: var(--danger); color: #fff; }
 
-/* ── Uploaded files: a count with a drop-down, not a growing pile of chips ── */
 .upload-zone { position: relative; }
 .upload-summary {
   -webkit-app-region: no-drag;
@@ -3334,27 +3177,22 @@ body.role-supporter .capture-btns { display: none; }
   background: none; color: var(--danger); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
 }
 .upload-drop-clear:hover { background: var(--hover); }
-/* Required for a hiring call (body.meeting-hiring), optional for a team meeting. */
 .req-mark { display: none; color: var(--danger); font-weight: 700; }
 body.meeting-hiring .req-mark { display: inline; }
 .hiring-only { display: none; }
 body.meeting-hiring .hiring-only { display: inline; }
 body.meeting-hiring .team-only { display: none; }
 .upload-zone.required-missing { border-color: var(--danger); }
-/* A team meeting has no resume, job description or salary: only Support material. */
 body:not(.meeting-hiring) .hiring-block { display: none !important; }
 .salary-row.required-missing .salary-amount { border-color: var(--danger); }
 .setup-required { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--danger); }
 
-/* The session share link: a floating card, not a blocking overlay — the rest of
-   the app stays clickable while it is shown. */
 #uploadModal.link-card {
   background: transparent; backdrop-filter: none;
   align-items: flex-start; justify-content: center;
   padding-top: calc(var(--header-h) + 10px);
-  pointer-events: none; /* clicks fall through to the app */
+  pointer-events: none;
 }
 #uploadModal.link-card .modal-card { pointer-events: auto; box-shadow: var(--shadow-lg); }
 
-/* The question as the model read it, above a spoken answer. */
 .answer-asked { font-size: 11.5px; color: var(--text-2); margin: 0 0 6px; line-height: 1.35; }

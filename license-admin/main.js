@@ -1,6 +1,3 @@
-// License generator (admin-only). Signs MAC-bound licenses with the Ed25519
-// private key compiled in from private-key.js, so a build works anywhere.
-// Never distribute this app to users.
 const { app, BrowserWindow, ipcMain, clipboard } = require('electron');
 const crypto = require('crypto');
 const path = require('path');
@@ -13,10 +10,6 @@ function normalizeMac(mac) {
   return String(mac || '').toUpperCase().replace(/[^0-9A-F]/g, '');
 }
 
-
-// RFC 4648 base32 (no padding): only A-Z and 2-7, so dashes/spaces added for
-// readability can never collide with the code itself, and it is
-// case-insensitive for hand-typing.
 const B32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function b32encode(buf) {
   let bits = 0, value = 0, out = '';
@@ -39,11 +32,6 @@ function b32decode(str) {
   return Buffer.from(out);
 }
 
-// Same format the user app verifies (see license.js in the main repo):
-// base32( expiryDay LE uint32 || Ed25519 signature of "<MAC>|<expiryDay>" ),
-// dash-grouped for readability.
-// Expiry is either an explicit date (YYYY-MM-DD, valid through that day) or
-// a number of days from today.
 function makeLicense(mac, days, date) {
   const m = normalizeMac(mac);
   if (m.length !== 12) return { error: 'MAC address must have 12 hex digits (e.g. AA:BB:CC:DD:EE:FF).' };

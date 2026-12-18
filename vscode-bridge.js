@@ -1,42 +1,35 @@
-// Bridge to the Ace extension for VS Code (vscode-extension/). Ace listens on a
-// local TCP port; the extension connects and reports the project: file list,
-// the file being edited, every edit, saves, diagnostics and the git state
-// (one JSON object per line each way, see vscode-extension/extension.js for
-// the message types). Nothing is explained here: this module keeps the
-// picture of the project and renders it as text for the answer prompt, with
-// "what changed since the last report" worked out from the saved texts.
 'use strict';
 const net = require('net');
 const path = require('path');
 
-const MAX_EDIT_LOG = 400;        // recent edits kept (oldest dropped)
-const MAX_SNAPSHOT_TEXT = 300000; // chars of saved file text kept per file
-const TREE_CHARS = 6000;         // file tree in the prompt
-const DIFF_CHARS = 14000;        // git diff in the prompt
-const CHANGES_CHARS = 12000;     // "since last report" diffs in the prompt
-const ACTIVE_CHARS = 9000;       // text around the cursor in the prompt
-const FILE_CHARS = 12000;        // a requested file in the prompt
+const MAX_EDIT_LOG = 400;
+const MAX_SNAPSHOT_TEXT = 300000;
+const TREE_CHARS = 6000;
+const DIFF_CHARS = 14000;
+const CHANGES_CHARS = 12000;
+const ACTIVE_CHARS = 9000;
+const FILE_CHARS = 12000;
 
 function createVscodeBridge({ log, onStatus, onEvent }) {
   let server = null;
-  let client = null;             // the one connected extension
-  let listening = 0;             // port, when listening
+  let client = null;
+  let listening = 0;
   let lastError = '';
-  const requests = new Map();    // path -> [{resolve, timer}] waiting for a 'file'
+  const requests = new Map();
 
   const project = {
     connected: false,
     name: '', root: '', clientVersion: '',
-    files: [],                   // [{ path, size, language }]
+    files: [],
     truncated: false,
-    active: null,                // { path, language, lineCount, cursor, selection, text, from, to, at }
-    git: null,                   // { branch, ahead, behind, changed:[], diff, recentCommits, noRepo, at }
-    saved: new Map(),            // path -> { text, at, lineCount }   (latest save)
-    reported: new Map(),         // path -> text as it was at the last report
+    active: null,
+    git: null,
+    saved: new Map(),
+    reported: new Map(),
     reportedAt: 0,
-    edits: [],                   // [{ path, at, inserted, removed, lines }]
-    diagnostics: new Map(),      // path -> items
-    fetched: new Map(),          // path -> { text, at }  (answers to 'request file')
+    edits: [],
+    diagnostics: new Map(),
+    fetched: new Map(),
   };
 
   function status() {
@@ -52,7 +45,6 @@ function createVscodeBridge({ log, onStatus, onEvent }) {
   }
   function emitStatus() { try { onStatus(status()); } catch {} }
 
-  // ── Server ────────────────────────────────────────────────────────────────
   function start(port) {
     stop();
     lastError = '';
@@ -109,7 +101,6 @@ function createVscodeBridge({ log, onStatus, onEvent }) {
     try { client.write(JSON.stringify(msg) + '\n'); return true; } catch { return false; }
   }
 
-  // ── Messages from the extension ───────────────────────────────────────────
   function onMessage(m) {
     if (!m || typeof m.type !== 'string') return;
     const now = Date.now();
@@ -160,9 +151,6 @@ function createVscodeBridge({ log, onStatus, onEvent }) {
         if (m.path && typeof m.text === 'string') {
           project.saved.set(String(m.path), { text: m.text.slice(0, MAX_SNAPSHOT_TEXT), at: now, lineCount: Number(m.lineCount) || 0 });
           if (!project.reported.has(String(m.path))) {
-            // First save seen for this file: the base for "since last report"
-            // is whatever git has, or nothing; keep the text itself as base
-            // only once a report has been made.
           }
         }
         onEvent({ type: 'saved', path: m.path });
@@ -188,7 +176,6 @@ function createVscodeBridge({ log, onStatus, onEvent }) {
     }
   }
 
-  // Asks the extension for a file's text; null when it does not come in time.
   function requestFile(p, timeoutMs = 2500) {
     const open = project.saved.get(p);
     if (open) return Promise.resolve(open.text);
@@ -206,9 +193,6 @@ function createVscodeBridge({ log, onStatus, onEvent }) {
     });
   }
 
-  // ── Line diff (for "what changed since the last report") ──────────────────
-  // Plain LCS on lines, good enough for the sizes kept here; big files are
-  // summarised by counts instead.
   function lineDiff(a, b, maxLines = 4000) {
     const A = a.split('\n'), B = b.split('\n');
     if (A.length > maxLines || B.length > maxLines) return null;
@@ -246,15 +230,12 @@ function createVscodeBridge({ log, onStatus, onEvent }) {
     return { saved: parts, unsaved: unsavedLines };
   }
 
-  // Called once an answer about the project has been given: the texts of now
-  // become the base for the next "since the last report".
   function markReported() {
     for (const [p, cur] of project.saved) project.reported.set(p, cur.text);
     project.reportedAt = Date.now();
     emitStatus();
   }
 
-  // ── Text for the prompt ───────────────────────────────────────────────────
   function tree() {
     const byDir = new Map();
     for (const f of project.files) {
@@ -274,8 +255,6 @@ function createVscodeBridge({ log, onStatus, onEvent }) {
 
   function clip(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n) + '\n[cut]' : s; }
 
-  // The project as the model should see it. `question` lets files that are
-  // named in it be included in full.
   async function promptBlock(question) {
     if (!project.connected && !project.files.length) return '';
     const g = project.git;
@@ -307,9 +286,6 @@ function createVscodeBridge({ log, onStatus, onEvent }) {
       const d = [...project.diagnostics].slice(0, 10).map(([p, items]) => `${p}: ` + items.slice(0, 8).map((it) => `L${it.line + 1} ${it.severity}: ${it.message}`).join('; ')).join('\n');
       out.push(`PROBLEMS REPORTED BY VS CODE:\n${clip(d, 3000)}`);
     }
-    // Files named in the question, in full when they are small enough. For a
-    // status report (nothing asked) the files that say what the project is:
-    // the README, package.json and the entry point it names.
     const asked = String(question || '').trim() ? filesNamedIn(question) : keyFiles();
     for (const p of asked.slice(0, 4)) {
       if (a && p === a.path && a.lineCount <= (a.to - a.from + 1)) continue;

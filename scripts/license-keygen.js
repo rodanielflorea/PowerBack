@@ -1,10 +1,3 @@
-// Generates the Ed25519 license keypair.
-//   license-admin/private-key.js — SIGNS licenses; compiled into the admin
-//     generator so it works anywhere it is built. Anyone with repo access
-//     can therefore mint licenses; never ship the generator to users.
-//   license-public.key           — embedded in the user app; verify-only.
-// Re-running rotates the pair: old licenses stop validating in apps built
-// with the new public key, so rebuild and redistribute after rotating.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');

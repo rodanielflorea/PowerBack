@@ -31,13 +31,12 @@ function renderMessage(msg) {
   wrap.appendChild(time);
 
   if (msg.type === 'chat-rich') {
-    // Full answer markdown — render diagrams + code exactly like the chat area.
     const r = document.createElement('div');
     r.className = 'msg-text msg-rich';
     r.textContent = msg.markdown || msg.text || '';
     wrap.appendChild(r);
     if (typeof renderDiagramsMarkdown === 'function') {
-      try { renderDiagramsMarkdown(r); } catch (e) { /* leave as plain text */ }
+      try { renderDiagramsMarkdown(r); } catch (e) {  }
     }
   } else if (msg.type === 'chat-text') {
     const t = document.createElement('div');
@@ -140,7 +139,6 @@ if (window.__stickyHistory && Array.isArray(window.__stickyHistory)) {
   renderHistory(window.__stickyHistory);
 }
 
-// ── Structured script renderer ────────────────────────────────────────────────
 const SCRIPT_SECTIONS = ['OVERVIEW', 'WALKTHROUGH', 'KEY INSIGHT'];
 
 function isScriptMessage(text) {
@@ -153,7 +151,6 @@ function escHtml(str) {
 }
 
 function renderScript(text) {
-  // Split on known section headings, keeping the heading in the output.
   const sectionRe = /^(OVERVIEW|WALKTHROUGH|KEY INSIGHT)\s*$/m;
   const lines = text.split('\n');
   let html = '';
@@ -163,7 +160,6 @@ function renderScript(text) {
   function flushBody() {
     const body = bodyLines.join('\n').trim();
     if (body) {
-      // Each non-empty line becomes its own paragraph for readability
       body.split(/\n\n+/).forEach(para => {
         const p = para.trim();
         if (p) html += '<p class="script-body">' + escHtml(p) + '</p>';

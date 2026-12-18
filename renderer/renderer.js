@@ -23,7 +23,6 @@ const deepgramKeyEl = document.getElementById("deepgramKey");
 const xaiKeyEl = document.getElementById("xaiKey");
 const languageSelect = document.getElementById("languageSelect");
 
-
 const hotkeyList = document.getElementById("hotkeyList");
 const resetAllHotkeysBtn = document.getElementById("resetAllHotkeysBtn");
 
@@ -53,15 +52,10 @@ const muteToggleBtn = document.getElementById("muteToggleBtn");
 const logBody = document.getElementById("logBody");
 
 let txCfg = null;
-// Read the saved settings at startup, so remembered choices (auto-submission,
-// upload) apply before Settings is ever opened.
 if (window.api && window.api.getTranscriptionConfig) {
   window.api.getTranscriptionConfig().then((c) => { if (!txCfg && c) txCfg = c; }).catch(() => {});
 }
 
-// ===== Custom select — replaces native <select> popups which are OS-level windows
-// and therefore bypass setContentProtection (stealth). The custom dropdown renders
-// entirely inside the Electron BrowserWindow and is always stealth-protected.
 function makeCustomSelect(sel, compact) {
   if (!sel || sel._cselDone) return;
   sel._cselDone = true;
@@ -82,7 +76,6 @@ function makeCustomSelect(sel, compact) {
   list.hidden = true;
   wrap.appendChild(list);
 
-  // Search box (shown only for long lists, e.g. timezones).
   const search = document.createElement("input");
   search.className = "csel-search";
   search.type = "text";
@@ -111,7 +104,6 @@ function makeCustomSelect(sel, compact) {
   search.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { close(); return; }
     if (e.key === "Enter") {
-      // Pick the first currently-visible option.
       e.preventDefault();
       const first = Array.from(itemsBox.querySelectorAll(".csel-opt")).find((it) => it.style.display !== "none");
       if (first) selectValue(first.dataset.value);
@@ -144,7 +136,7 @@ function makeCustomSelect(sel, compact) {
       });
       itemsBox.appendChild(item);
     }
-    search.hidden = sel.options.length <= 20; // search only helps for long lists
+    search.hidden = sel.options.length <= 20;
   }
 
   function syncDisabled() {
@@ -160,7 +152,6 @@ function makeCustomSelect(sel, compact) {
     refresh();
     list.hidden = false;
     btn.classList.add("open");
-    // Flip upward if the list would overflow the viewport bottom
     const btnRect = btn.getBoundingClientRect();
     const spaceBelow = window.innerHeight - btnRect.bottom;
     list.classList.toggle("up", spaceBelow < 200);
@@ -184,7 +175,6 @@ function makeCustomSelect(sel, compact) {
   });
   document.addEventListener("click", close);
 
-  // Watch for option changes (populateModelSelects rebuilds options dynamically)
   const mo = new MutationObserver(() => {
     refresh();
     syncDisabled();
@@ -197,8 +187,6 @@ function makeCustomSelect(sel, compact) {
   sel._cselSyncDisabled = syncDisabled;
 }
 
-// Apply to every <select> in the document after DOM is ready.
-// compact=true for the small presetbar selects.
 (function applyCustomSelects() {
   const compactIds = new Set(["answerModelHeader", "answerProviderSelect", "meetingTypeSelect"]);
   document.querySelectorAll("select").forEach((sel) => {
@@ -209,8 +197,6 @@ function makeCustomSelect(sel, compact) {
   });
 })();
 
-// See-through: a button in the title bar; its panel holds the slider. The
-// mouse wheel over the button changes it too, 5% a step.
 const opacityBtn = document.getElementById("opacityBtn");
 const opacityPop = document.getElementById("opacityPop");
 const opacityValEl = document.getElementById("opacityVal");
@@ -222,9 +208,6 @@ function updateFill(opacity) {
   if (opacityValEl) opacityValEl.textContent = `${pct}%`;
   if (opacityBtn) opacityBtn.title = `See-through: ${pct}% (click to change, or scroll over this button)`;
 }
-// A transparent full-window layer under the panel. A click anywhere on it
-// closes the panel — this works even over the header and rail, which are
-// window-drag regions whose mousedown never reaches a document listener.
 let opacityBackdrop = null;
 function ensureOpacityBackdrop() {
   if (opacityBackdrop) return opacityBackdrop;
@@ -256,7 +239,6 @@ if (opacityBtn && opacityPop) {
     const next = Math.round((currentOpacity + (e.deltaY < 0 ? 0.05 : -0.05)) * 100) / 100;
     window.api.setOpacity(Math.max(0, Math.min(1, next)));
   }, { passive: false });
-  // A press outside closes it (not a click: a drag that ends outside is fine).
   document.addEventListener("mousedown", (e) => {
     if (opacityPop.hidden || opacityPop.contains(e.target) || opacityBtn.contains(e.target)) return;
     closeOpacityPop();
@@ -325,8 +307,6 @@ if (clickThroughBtn) {
 }
 window.api.onClickThroughChanged((v) => {
   updateClickThrough(v);
-  // Easy to switch on by accident with the hotkey, and then the app looks dead
-  // to the mouse: say so.
   if (v) { try { toast("Click-through is ON: the mouse passes through Ace. Press Alt+Q (or the cursor button at the top) to turn it off.", "info"); } catch {} }
 });
 (() => {
@@ -335,7 +315,6 @@ window.api.onClickThroughChanged((v) => {
     const b = document.getElementById(id);
     if (b) b.addEventListener("click", reveal);
   }
-  // Settings → Check: the lost-click helper, off unless switched on (Windows).
   const box = document.getElementById("clickTraceEnabled");
   const section = document.getElementById("clickTraceSection");
   if (box && window.api.getClickTrace) {
@@ -346,8 +325,6 @@ window.api.onClickThroughChanged((v) => {
     box.addEventListener("change", () => { window.api.setClickTrace(box.checked).then((v) => { box.checked = !!v; }).catch(() => {}); });
   }
 })();
-// Keep the header bar usable while click-through is on (so it can be switched
-// off again and the window moved): re-enable mouse events over the header only.
 (() => {
   const bar = document.querySelector(".titlebar");
   if (!bar || !window.api.clickThroughHover) return;
@@ -355,24 +332,12 @@ window.api.onClickThroughChanged((v) => {
   const report = (v) => { if (over === v) return; over = v; window.api.clickThroughHover(v); };
   bar.addEventListener("mouseenter", () => report(true));
   bar.addEventListener("mouseleave", () => report(false));
-  // The update question and the remote-control banner take clicks too, so they
-  // can be answered / Stop can be pressed while click-through is on.
   document.addEventListener("mousemove", (e) => report(!!e.target.closest && !!e.target.closest(".titlebar, #updateModal, #controlBanner")));
-  // The app takes the report only while the window is passing clicks (manual
-  // click-through, or while the supporter controls): after either turns on or
-  // off, re-arm so the next move of the pointer re-reports and the header can
-  // reclaim clicks. This is the speaker's escape hatch if control passing ever
-  // sticks on.
-  // (null, not false: the next report must go out whichever way it points, or
-  // the app keeps a stale answer.)
   window.api.onClickThroughChanged(() => { over = null; });
   if (window.api.onControlState) window.api.onControlState(() => { over = null; });
 })();
 
 hideBtn.addEventListener("click", () => window.api.hide());
-// X in the middle of a session ends it the way End does (everything saved,
-// then uploaded) before Ace closes; main keeps Ace running, hidden, until the
-// upload is done, and the link is shown on the next start.
 quitBtn.addEventListener("click", async () => {
   const inSession = document.body.classList.contains("in-interview") && !document.body.classList.contains("role-supporter");
   if (inSession && typeof endSessionAndSave === "function") {
@@ -395,7 +360,6 @@ function applyRoleClass(role) {
 }
 
 function applyRoleSettingsTabs() {
-  // Settings is now just API keys / Prompts / Hotkeys — shown for both roles.
   document.querySelectorAll(".tab-btn").forEach((btn) => { btn.style.display = ""; });
 }
 
@@ -426,24 +390,20 @@ function leaveInterviewUi() {
   endBtn.classList.remove("live");
   applyRoleClass("");
   if (answerMain) answerMain.hidden = true;
-  // an update question that had to wait for the tour or the interview
   if (typeof showHeldUpdateOffer === "function") showHeldUpdateOffer();
 }
 
-// Wizard step 1: interview stage.
 function showStage() {
   leaveInterviewUi();
   if (stageOverlay) stageOverlay.hidden = false;
 }
 
-// Wizard step 2: profile.
 function showProfile() {
   leaveInterviewUi();
   if (profileOverlay) profileOverlay.hidden = false;
   if (typeof refreshProfiles === "function") refreshProfiles();
 }
 
-// Stage 1 — the New/Continue chooser shown on launch and after ending a session.
 function showModeSelect() {
   if (typeof setResumeMode === "function") setResumeMode(null);
   if (settingsOverlay) settingsOverlay.hidden = true;
@@ -453,11 +413,9 @@ function showModeSelect() {
   endBtn.classList.remove("live");
   applyRoleClass("");
   if (answerMain) answerMain.hidden = true;
-  // an update question that had to wait for the tour or the interview
   if (typeof showHeldUpdateOffer === "function") showHeldUpdateOffer();
 }
 
-// Wizard step 3: materials + salary, then Start.
 function showSetup() {
   if (settingsOverlay) settingsOverlay.hidden = true;
   hideAllSetupOverlays();
@@ -470,12 +428,6 @@ function showSetup() {
   if (typeof refreshProfiles === "function") refreshProfiles();
 }
 
-// ── Named profiles on the profile step ────────────────────────────────────────
-// One picker: the saved profiles plus "New profile". A saved profile fills the
-// fields; editing it brings up a bar with Save (keep the change in the
-// profile) and Undo. "New profile" starts empty and is saved under the
-// person's name with Save, or by itself on Next, so it is there next time.
-// Edits not saved still apply to this call.
 const profileSelect = document.getElementById("profileSelect");
 const profileDeleteBtn = document.getElementById("profileDeleteBtn");
 const profileSaveBar = document.getElementById("profileSaveBar");
@@ -484,7 +436,7 @@ const profileSaveBtn = document.getElementById("profileSaveBtn");
 const profileRevertBtn = document.getElementById("profileRevertBtn");
 const NEW_PROFILE = "__new";
 let _profiles = [];
-let _profileSaved = null; // the selected profile's fields as saved (null = new profile)
+let _profileSaved = null;
 
 function readProfileFields() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
@@ -492,7 +444,6 @@ function readProfileFields() {
   return { name: v("profileName"), city, country: v("profileCountry"), timezone: v("profileTimezone") };
 }
 
-// Country / city pickers (renderer/geo.js). Picking a city fills the timezone.
 function setSelectValue(sel, val) {
   if (!sel) return;
   if (val && ![...sel.options].some((o) => o.value === val)) {
@@ -559,8 +510,6 @@ const profileFieldsOf = (p) => ({ name: (p && p.name) || "", city: (p && p.city)
 const sameProfileFields = (a, b) => ["name", "city", "country", "timezone"].every((k) => (a[k] || "") === (b[k] || ""));
 const selectedProfile = () => _profiles.find((p) => profileSelect && p.id === profileSelect.value) || null;
 
-// The bar under the fields: a new profile can be saved once it has a name; a
-// saved one shows the bar only when the fields differ from what is saved.
 function syncProfileSaveBar() {
   if (!profileSaveBar) return;
   const now = readProfileFields();
@@ -619,7 +568,6 @@ if (profileSelect) {
   });
 }
 
-// A name for a new profile: the person's name, made unique ("Jane Doe 2").
 function newProfileLabel(name) {
   const base = (name || "").trim() || "Profile";
   const taken = new Set(_profiles.map((p) => (p.label || "").toLowerCase()));
@@ -627,15 +575,12 @@ function newProfileLabel(name) {
   for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
 }
 
-// Save what is in the fields: into the selected profile, or as a new one.
-// Returns true when saved.
 async function saveProfileFields({ quiet } = {}) {
   const now = readProfileFields();
   if (!now.name) { const n = document.getElementById("profileName"); if (n) n.focus(); return false; }
   const cur = selectedProfile();
   try {
     if (cur) {
-      // The list shows the label; when it was the person's name, it follows a renamed person.
       const label = !cur.label || cur.label === cur.name ? now.name : cur.label;
       await window.api.profileUpdate(cur.id, label, now);
       await refreshProfiles(cur.id);
@@ -659,7 +604,6 @@ if (profileRevertBtn) profileRevertBtn.addEventListener("click", () => {
   if (cur) showProfileChoice(cur.id);
 });
 
-// Delete asks in place (no system dialog over the meeting).
 const profileDeleteConfirm = document.getElementById("profileDeleteConfirm");
 const profileDeleteText = document.getElementById("profileDeleteText");
 function hideProfileDeleteConfirm() { if (profileDeleteConfirm) profileDeleteConfirm.hidden = true; }
@@ -680,7 +624,6 @@ if (profileDeleteYes) profileDeleteYes.addEventListener("click", async () => {
   await refreshProfiles();
 });
 
-// Continue page (session list + search on the left, materials on the right).
 function showContinue() {
   if (settingsOverlay) settingsOverlay.hidden = true;
   hideAllSetupOverlays();
@@ -702,14 +645,12 @@ function hideSetup() {
   if (answerMain) answerMain.hidden = false;
 }
 
-// Mode-chooser + back navigation.
 const modeNewBtn = document.getElementById("modeNewBtn");
 const modeContinueBtn = document.getElementById("modeContinueBtn");
 const setupBackBtn = document.getElementById("setupBackBtn");
 const continueBackBtn = document.getElementById("continueBackBtn");
 const modeSelectSettingsBtn = document.getElementById("modeSelectSettingsBtn");
 if (modeNewBtn) modeNewBtn.addEventListener("click", async () => {
-  // Start fresh: clear any carried-over materials (profile is still pre-filled).
   if (window.api.kbClear) await window.api.kbClear();
   setResumeMode(null);
   showStage();
@@ -717,7 +658,6 @@ if (modeNewBtn) modeNewBtn.addEventListener("click", async () => {
 if (modeContinueBtn) modeContinueBtn.addEventListener("click", () => showContinue());
 if (setupBackBtn) setupBackBtn.addEventListener("click", () => showProfile());
 
-// Wizard navigation.
 const stageBackBtn = document.getElementById("stageBackBtn");
 const stageNextBtn = document.getElementById("stageNextBtn");
 const profileBackBtn = document.getElementById("profileBackBtn");
@@ -730,10 +670,6 @@ async function stageNext() {
   try { await saveWizardMeetingType(); showProfile(); } finally { stageAdvancing = false; }
 }
 if (stageNextBtn) stageNextBtn.addEventListener("click", stageNext);
-// The first click on a meeting picks it and opens its description; a click on
-// the meeting already picked goes on to the next step (Next does too). What
-// was picked is noted at the press, before the click changes it. (A click on
-// the label reaches its radio as a click too, so this covers both.)
 let stageAutoTimer = null, stagePickedAtPress = null;
 document.querySelectorAll('input[name="setupMeetingType"]').forEach((el) => {
   const card = el.closest(".stage-card") || el;
@@ -751,12 +687,9 @@ if (profileBackBtn) profileBackBtn.addEventListener("click", () => showStage());
 if (profileNextBtn) profileNextBtn.addEventListener("click", async () => {
   const nameEl = document.getElementById("profileName");
   if (nameEl && !nameEl.value.trim()) { nameEl.focus(); nameEl.classList.add("input-error"); setTimeout(() => nameEl.classList.remove("input-error"), 1200); return; }
-  // A new profile is kept for next time without an extra click. (Changes to a
-  // saved profile are used for this call; Save keeps them.)
   if (!selectedProfile()) await saveProfileFields({ quiet: true });
   showSetup();
 });
-// Next / Start buttons: a ripple spreads from where the button was pressed.
 document.querySelectorAll(".wizard-next").forEach((b) => {
   b.addEventListener("pointerdown", (e) => {
     const r = b.getBoundingClientRect();
@@ -774,7 +707,6 @@ for (const id of ["stageSettingsBtn", "profileSettingsBtn"]) {
   const b = document.getElementById(id);
   if (b) b.addEventListener("click", () => openSettings());
 }
-// ── Session history: resume a saved interview from the materials step ────────
 let resumeSessionId = null;
 const historyOverlay = document.getElementById("historyOverlay");
 const historyList = document.getElementById("historyList");
@@ -836,7 +768,6 @@ function renderHistory() {
     row.appendChild(del);
     historyList.appendChild(row);
   });
-  // Remove all: every session in the list (only the matching ones while searching).
   _historyShown = items;
   if (historyClearBtn) {
     historyClearBtn.hidden = !items.length;
@@ -874,7 +805,6 @@ if (historyClearYes) historyClearYes.addEventListener("click", async () => {
 
 async function openHistory() {
   if (!historyOverlay || !window.api.sessionList) return;
-  // Sessions that were started but never used (no turns, never ended) are noise.
   _historyItems = ((await window.api.sessionList()) || []).filter((s) => s.company || s.position || (s.turnCount || 0) > 0);
   if (historySearch) historySearch.value = "";
   renderHistory();
@@ -883,7 +813,6 @@ async function openHistory() {
 }
 function closeHistory() { if (historyOverlay) historyOverlay.hidden = true; }
 
-// Load the saved session's materials + profile and go to the materials step.
 async function resumeFromHistory(item) {
   const data = await window.api.sessionLoad(item.id);
   if (!data) return;
@@ -906,7 +835,6 @@ if (historySearch) historySearch.addEventListener("input", renderHistory);
 if (historyOverlay) historyOverlay.addEventListener("click", (e) => { if (e.target === historyOverlay) closeHistory(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && historyOverlay && !historyOverlay.hidden) closeHistory(); });
 
-// ── System check (Settings → Check) ─────────────────────────────────────────
 const diagRunBtn = document.getElementById("diagRunBtn");
 async function runDiagnostics() {
   const list = document.getElementById("diagList");
@@ -942,7 +870,6 @@ if (diagRunBtn) diagRunBtn.addEventListener("click", runDiagnostics);
 const welcomeHelpBtn = document.getElementById("welcomeHelpBtn");
 if (welcomeHelpBtn) welcomeHelpBtn.addEventListener("click", () => { openSettings(); if (typeof activateTab === "function") activateTab("help"); });
 
-// Version + build date on the welcome screen.
 if (window.api.getAppInfo) {
   window.api.getAppInfo().then((info) => {
     const v = document.getElementById("welcomeVersion");
@@ -954,7 +881,6 @@ if (window.api.getAppInfo) {
 if (continueBackBtn) continueBackBtn.addEventListener("click", () => showModeSelect());
 if (modeSelectSettingsBtn) modeSelectSettingsBtn.addEventListener("click", () => openSettings());
 
-// ===== New Interview-Setup page (Stage 2): gear, role toggle, Start, uploads =====
 const setupSettingsBtn = document.getElementById("setupSettingsBtn");
 if (setupSettingsBtn) setupSettingsBtn.addEventListener("click", () => openSettings());
 
@@ -978,10 +904,8 @@ syncSetupRoleV();
 
 if (setupStartBtnV) setupStartBtnV.addEventListener("click", async () => {
   await saveWizardMeetingType();
-  // A new hiring call does not start without its required materials (a
-  // continued session was set up when it was first started).
   if (!resumeSessionId && (await missingHiringMaterials()).length) return;
-  const sup = false; // the interview wizard always starts the speaker; supporters join from the welcome screen
+  const sup = false;
   const chosenRole = "speaker";
   const patch = { role: chosenRole };
   if (sup) {
@@ -997,13 +921,10 @@ if (setupStartBtnV) setupStartBtnV.addEventListener("click", async () => {
   await window.api.setNetworkConfig(patch);
   netCfg = await window.api.getNetworkConfig();
   await window.api.startNetwork();
-  // Fresh session for the speaker's answer panel — snapshot profile + materials.
   if (!sup) {
     clearAnswerPanel();
     const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const profile = readProfileFields();
-    // A team meeting has no resume, job description or salary (those boxes are
-    // hidden): a CV/JD left from switching the type is not used either.
     const team = !document.body.classList.contains("meeting-hiring");
     if (team && !resumeSessionId) { await clearKb("cv"); await clearKb("jd"); }
     const amount = team ? 0 : Number(val("salaryAmount"));
@@ -1019,12 +940,9 @@ if (setupStartBtnV) setupStartBtnV.addEventListener("click", async () => {
   }
   hideSetup();
   log(`Started: voice mode as ${chosenRole}`, "info");
-  // Transcription starts by itself once the interview screen is up.
   setTimeout(() => { if (!recState && typeof startVoice === "function") startVoice(); }, 400);
 });
 
-// Runtime IANA timezones (offline). Used to fill the scrollable, searchable
-// timezone selects in both the new-session and continue pre-setup pages.
 function timezoneList() {
   try { return (Intl.supportedValuesOf && Intl.supportedValuesOf("timeZone")) || []; } catch { return []; }
 }
@@ -1044,13 +962,11 @@ function populateTimezoneSelect(selectEl, current) {
 }
 populateTimezoneSelect(document.getElementById("profileTimezone"));
 
-// Open the info window for a profile that has at least a location or timezone.
 function maybeOpenInfoWindow(profile) {
   if (!profile || !window.api.infoOpen) return;
   if (profile.city || profile.country || profile.timezone) window.api.infoOpen(profile);
 }
 
-// ── Saved sessions: list / continue / delete in the setup screen ──────────────
 function clearAnswerPanel() {
   window.__script = [];
   if (answerHistory) answerHistory.querySelectorAll(".answer-turn, .meet-turn").forEach((n) => n.remove());
@@ -1062,7 +978,6 @@ function clearAnswerPanel() {
   liveSeg = "";
 }
 
-// ── Continue overlay: searchable session list + materials preview ─────────────
 const sessionSearch = document.getElementById("sessionSearch");
 const continueSessionList = document.getElementById("continueSessionList");
 const continueDetail = document.getElementById("continueDetail");
@@ -1129,7 +1044,6 @@ async function selectContinueSession(id) {
   renderContinueDetail(meta);
 }
 
-// Right panel = the session's pre-setup page (editable profile + materials).
 const CONTINUE_KB_KINDS = [
   { kind: "cv", label: "Resume / CV", multi: false },
   { kind: "jd", label: "Job Description", multi: false },
@@ -1162,7 +1076,6 @@ function renderContinueDetail(meta) {
   html += '<div class="cd-section"><div class="cd-meta">' + meta.turnCount + " message" + (meta.turnCount === 1 ? "" : "s") + "</div></div>";
   continueDetail.innerHTML = html;
 
-  // Turn the timezone <select> into the scrollable/searchable custom select.
   const tzSel = document.getElementById("cProfileTimezone");
   if (tzSel) { makeCustomSelect(tzSel); populateTimezoneSelect(tzSel, p.timezone); }
 
@@ -1170,7 +1083,6 @@ function renderContinueDetail(meta) {
   renderContinueKb(id);
 }
 
-// Render the chip lists for the selected session's materials.
 async function renderContinueKb(id) {
   if (!window.api.sessionKbGet) return;
   const kb = await window.api.sessionKbGet(id);
@@ -1186,7 +1098,6 @@ async function renderContinueKb(id) {
   });
 }
 
-// A failed upload must be visible: the log panel is usually closed.
 function uploadFailed(name, error) {
   log(`Upload failed (${name}): ${error}`, "err");
   toast(`Could not upload ${name}: ${error}`, "err");
@@ -1218,11 +1129,6 @@ function wireContinueKbZones(id) {
   });
 }
 
-// A drop zone for files from Finder / Explorer. On macOS a drop is accepted
-// only when the page takes the drag at dragenter as well as dragover and names
-// an operation Finder offers (copy); with just dragover, Windows takes the file
-// but a Mac may refuse it. The highlight counts enter/leave so moving over the
-// zone's own text doesn't make it flicker off.
 function wireFileDrop(zone, onFiles) {
   let depth = 0;
   const hasFiles = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"));
@@ -1252,9 +1158,6 @@ function wireFileDrop(zone, onFiles) {
   });
 }
 
-// A file let go anywhere else in the window must not open in it (the page
-// would be replaced by the file); the drop zones above handle their own.
-// (An element that already took the drag, like the message box, is left alone.)
 window.addEventListener("dragover", (e) => {
   if (e.defaultPrevented) return;
   e.preventDefault();
@@ -1267,7 +1170,6 @@ if (continueOkBtn) continueOkBtn.addEventListener("click", () => { if (_continue
 
 async function continueSession(id) {
   if (!window.api.sessionLoad) return;
-  // Persist any profile edits made in the right panel before loading.
   const cval = (cid) => { const el = document.getElementById(cid); return el ? el.value.trim() : ""; };
   const editedProfile = {
     name: cval("cProfileName"), city: cval("cProfileCity"),
@@ -1277,7 +1179,6 @@ async function continueSession(id) {
 
   const data = await window.api.sessionLoad(id);
   if (!data) return;
-  // Sessions are speaker-side (answer panel). Start in voice mode as speaker.
   await window.api.setNetworkConfig({ role: "speaker", speakerPort: 2000 });
   netCfg = await window.api.getNetworkConfig();
   await window.api.startNetwork();
@@ -1289,14 +1190,12 @@ async function continueSession(id) {
   log(`Continued session: ${data.name || id}`, "info");
 }
 
-// Rebuild saved turns in the answer panel (rendered, not streaming).
 function renderLoadedTurns(turns) {
   (turns || []).forEach((t) => {
     if (t && t.kind === "meet") {
       const who = t.who || "Interviewer";
       const text = String(t.text || "").trim();
-      if (!text || t.self) return; // an older build saved the user's own speech; it gets no bubble
-      // Newer saves carry the lines; older ones are a single speaker.
+      if (!text || t.self) return;
       const lines = Array.isArray(t.lines) && t.lines.length
         ? t.lines.filter((l) => l && !l.self).map((l) => ({ who: l.who || who, text: String(l.text || "").trim() })).filter((l) => l.text)
         : [{ who, text }];
@@ -1329,14 +1228,9 @@ function renderLoadedTurns(turns) {
   });
 }
 
-// Upload zones — read each file's bytes, send to main for text extraction, and
-// render chips from the stored (persisted) knowledge.
 const KB_KINDS = ["cv", "jd", "support"];
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Uploaded files as a compact control: a "N files" summary that toggles a
-// drop-down (so the zone never grows with many files), each row with a delete,
-// and a "Clear all". Which drop-downs are open survives a re-render.
 const _openUploadDropdowns = new Set();
 function renderUploadList(containerEl, items, handlers) {
   if (!containerEl) return;
@@ -1368,7 +1262,7 @@ function renderUploadList(containerEl, items, handlers) {
     x.title = "Delete this file";
     x.addEventListener("click", async (e) => {
       e.stopPropagation();
-      _openUploadDropdowns.add(containerEl.id); // stay open through the re-render
+      _openUploadDropdowns.add(containerEl.id);
       await handlers.onRemove(i);
     });
     row.append(name, x);
@@ -1393,7 +1287,6 @@ function renderUploadList(containerEl, items, handlers) {
   });
   containerEl.append(summary, panel);
 }
-// A click anywhere else closes any open file drop-down.
 document.addEventListener("click", (e) => {
   if (e.target.closest(".upload-summary") || e.target.closest(".upload-dropdown")) return;
   document.querySelectorAll(".upload-dropdown").forEach((p) => {
@@ -1402,7 +1295,6 @@ document.addEventListener("click", (e) => {
   });
 });
 
-// Remove every file of one kind from the global knowledge base.
 async function clearKb(kind) {
   if (!window.api.kbGet) return;
   const kb = await window.api.kbGet();
@@ -1410,8 +1302,6 @@ async function clearKb(kind) {
   for (let i = n - 1; i >= 0; i--) await window.api.kbRemove(kind, i);
 }
 
-// Both the setup step (files*) and the Settings → Materials tab (sFiles*) show
-// the same global knowledge base.
 async function refreshKb() {
   if (!window.api.kbGet) return;
   const kb = await window.api.kbGet();
@@ -1443,14 +1333,13 @@ async function addKbFiles(kind, fileList) {
   refreshKb();
 }
 
-// The setup step's zones (drop*/file*) and the Settings → Materials ones (sDrop*/sFile*).
 function wireKbZoneSet(dropPrefix, filePrefix) {
   KB_KINDS.forEach((kind) => {
     const zone = document.getElementById(dropPrefix + cap1(kind));
     const input = document.getElementById(filePrefix + cap1(kind));
     if (!zone || !input) return;
     zone.addEventListener("click", (e) => {
-      if (e.target.closest(".upload-summary, .upload-dropdown")) return; // the file list, not a new upload
+      if (e.target.closest(".upload-summary, .upload-dropdown")) return;
       input.click();
     });
     input.addEventListener("change", () => { addKbFiles(kind, input.files); input.value = ""; });
@@ -1473,8 +1362,6 @@ function addModalItem(text, kind) {
   endModalList.appendChild(li);
 }
 
-// Chronological transcript of the whole session, appended live from both audio
-// sides plus the candidate's typed questions and the suggested answers.
 window.__script = [];
 function profileNameForScript() {
   return (typeof readProfileFields === "function" && readProfileFields().name) || "Candidate";
@@ -1521,10 +1408,6 @@ endBtn.addEventListener("click", async () => {
   finally { endBtn.disabled = false; }
 });
 if (typeof endModalCancel !== "undefined" && endModalCancel) endModalCancel.addEventListener("click", hideEndModal);
-// ── gofile.io upload ─────────────────────────────────────────────────────────
-// After End has written the session folder, push it to gofile.io and show the
-// share link. Runs detached from End so a slow upload never holds up the return
-// to setup; the link also lands in gofile-link.txt inside the session folder.
 const uploadModal = document.getElementById("uploadModal");
 const uploadModalLink = document.getElementById("uploadModalLink");
 const uploadModalList = document.getElementById("uploadModalList");
@@ -1533,7 +1416,6 @@ const uploadModalLead = document.getElementById("uploadModalLead");
 function showUploadModal(r) {
   if (!uploadModal) return;
   uploadModalLink.value = r.link;
-  // Remember it until the user copies it, so it survives closing and reopening.
   if (window.api.setPendingLink) window.api.setPendingLink(r.link);
   uploadModalList.innerHTML = "";
   const item = (text, cls) => {
@@ -1543,7 +1425,6 @@ function showUploadModal(r) {
     uploadModalList.appendChild(li);
   };
   if (r.pending) {
-    // Shown again because it was never copied (a later run, or the card was closed).
     uploadModalLead.textContent = "Your last session's download link — it stays here until you press Copy link.";
   } else {
     item(`${(r.uploaded || []).length} file${(r.uploaded || []).length === 1 ? "" : "s"} uploaded`, "live");
@@ -1554,8 +1435,6 @@ function showUploadModal(r) {
   try { uploadModalLink.focus(); uploadModalLink.select(); } catch {}
 }
 
-// Close or Copy both dismiss it for good: the card hides and the saved link is
-// cleared, so it does not come back on the next launch.
 function hideUploadModal() {
   if (uploadModal) uploadModal.hidden = true;
   if (window.api.clearPendingLink) window.api.clearPendingLink();
@@ -1578,7 +1457,6 @@ if (window.api.onUploadProgress) {
 if (window.api.getPendingLink) {
   window.api.getPendingLink().then((link) => { if (link) showUploadModal({ link, pending: true }); }).catch(() => {});
 }
-// A recording recovered at start (Ace was closed without End) was uploaded.
 if (window.api.onPendingLink) window.api.onPendingLink((link) => { if (link) showUploadModal({ link, pending: true }); });
 
 async function uploadSessionToGofile(folder) {
@@ -1604,10 +1482,7 @@ async function endSessionAndSave(company, position) {
   if (typeof persistMeetBubble === "function") await persistMeetBubble(lastMeetEl, true);
   let title = "";
   if (window.api.sessionFinalize) title = await window.api.sessionFinalize(company, position).catch(() => "");
-  // Close the recording first: the video goes into the session's folder with
-  // the transcript and the documents, and the folder opens when all is in it.
   if (typeof window.stopRecording === "function") { try { await window.stopRecording(); } catch {} }
-  // Auto-save everything into one folder in Documents (no save dialog).
   let folder = "";
   try {
     const script = buildSessionScript();
@@ -1637,9 +1512,7 @@ document.addEventListener("keydown", (e) => {
 showModeSelect();
 
 window.api.onOpacityChanged((v) => updateFill(v));
-// Linux: the window is transparent and opacity is applied to the page itself.
 if (window.api.onOpacityCss) window.api.onOpacityCss((v) => { document.documentElement.style.opacity = String(v); });
-// Grey out controls the OS cannot support, with an explanation.
 if (window.api.getPlatformCaps) {
   window.api.getPlatformCaps().then((caps) => {
     if (!caps) return;
@@ -1697,8 +1570,6 @@ if (updaterInstallBtn)
     if (!ok && updaterStatusEl) updaterStatusEl.textContent = "The installer could not be started.";
   });
 
-
-// ---- Avoid-phrases UI ----
 const avoidPhrasesInput  = document.getElementById("avoidPhrasesInput");
 const avoidPhrasesSaveBtn = document.getElementById("avoidPhrasesSaveBtn");
 const avoidPhrasesStatus  = document.getElementById("avoidPhrasesStatus");
@@ -1726,11 +1597,6 @@ if (avoidPhrasesSaveBtn) {
 
 loadAvoidPhrases();
 
-// ── The update question ──────────────────────────────────────────────────────
-// A new version is offered, never installed unasked. "Update" downloads it and
-// shows how far it is; then the app closes, the installer shows its own
-// progress and starts the app again. "Later" closes the question for this run;
-// it comes back at the next start.
 const updateModal = document.getElementById("updateModal");
 const updateModalTitle = document.getElementById("updateModalTitle");
 const updateModalLead = document.getElementById("updateModalLead");
@@ -1739,15 +1605,14 @@ const updateProgressFill = document.getElementById("updateProgressFill");
 const updateProgressText = document.getElementById("updateProgressText");
 const updateModalLater = document.getElementById("updateModalLater");
 const updateModalNow = document.getElementById("updateModalNow");
-// var, not let: showModeSelect() runs once further up, before these lines
-var updateStage = "";     // "", "offer", "download", "install", "error"
-var updateHeld = null;    // a question that came during the tour or an interview
+var updateStage = "";
+var updateHeld = null;
 let updateVersion = "";
 let updatePlatform = "";
 let updateInstallWatch = null;
 let updateLastPercent = 0;
 let updateLastTotal = 0;
-let updateCancelled = false;   // "Cancel" was pressed: what still arrives from that download is not shown
+let updateCancelled = false;
 
 const megabytes = (n) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB";
 
@@ -1760,13 +1625,8 @@ function setUpdateStage(stage, info) {
   if (!stage) return;
   updateProgress.hidden = stage === "offer" || stage === "error";
   updateProgressFill.classList.toggle("is-unknown", stage === "install");
-  // "Update" keeps its place while the download runs. Taken out, "Cancel"
-  // would slide under the pointer, and the second click of a double click
-  // would stop the download that the first click started.
   updateModalNow.hidden = stage !== "offer" && stage !== "download";
   updateModalNow.disabled = stage !== "offer";
-  // The question can come up under a pointer that is in the middle of a
-  // double click (the last button of the tour is at the same place).
   if (stage === "offer" && before !== "offer") {
     updateModalNow.disabled = true;
     setTimeout(() => { if (updateStage === "offer") updateModalNow.disabled = false; }, 700);
@@ -1794,8 +1654,6 @@ function setUpdateStage(stage, info) {
         : "it starts again in the new version.");
     updateProgressFill.style.width = "";
     updateProgressText.textContent = "";
-    // The app closes within seconds. If it does not, the window must not
-    // stay without a button.
     updateInstallWatch = setTimeout(() => {
       if (updateStage === "install") setUpdateStage("error", { message: "the app did not close for the installer", installing: true });
     }, 90000);
@@ -1807,11 +1665,9 @@ function setUpdateStage(stage, info) {
       ". Nothing was changed. It is offered again at the next start.";
     updateModalLater.textContent = "Close";
   }
-  // The safe answer has the focus: a stray Enter never starts an update.
   if ((stage === "offer" || stage === "error") && before !== stage) { try { updateModalLater.focus(); } catch {} }
 }
 
-// The question waits while the tour or an interview has the window.
 function updateMustWait() {
   const tourEl = document.getElementById("tour");
   return (tourEl && !tourEl.hidden) || document.body.classList.contains("in-interview");
@@ -1820,12 +1676,9 @@ function showUpdateOffer(o) {
   updateCancelled = false;
   updateVersion = o.version;
   updatePlatform = o.platform || "";
-  // like the tour: the question must be clickable
   if (window.api.setClickThrough) { try { Promise.resolve(window.api.setClickThrough(false)).catch(() => {}); } catch {} }
   setUpdateStage("offer", o);
 }
-// Called by showModeSelect(). The tour calls that function for its own steps,
-// so the test is repeated here.
 function showHeldUpdateOffer() {
   if (!updateHeld || updateMustWait()) return;
   const o = updateHeld;
@@ -1845,7 +1698,6 @@ if (updateModalLater) updateModalLater.addEventListener("click", () => {
   if (stage === "offer") window.api.updateAnswer(false).catch(() => {});
   else if (stage === "download") { updateCancelled = true; window.api.updateCancel().catch(() => {}); }
 });
-// The question is the top layer: Escape answers it and nothing below it.
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !updateModal || updateModal.hidden) return;
   e.stopPropagation();
@@ -1862,13 +1714,10 @@ if (window.api && window.api.onUpdateOffer) {
 if (window.api && window.api.onUpdaterStatus) {
   window.api.onUpdaterStatus((s) => {
     if (s.state === "resumed" && !updateStage) {
-      // the window was loaded again while the download was running
       updateCancelled = false;
       updateVersion = s.version || updateVersion;
       setUpdateStage("download");
     } else if (s.state === "downloading" && updateStage === "download") {
-      // Only the changed parts are fetched first; if that fails, the whole
-      // file is, and the count starts again.
       if (s.percent < updateLastPercent || (updateLastTotal && s.total && s.total !== updateLastTotal))
         updateModalLead.textContent = `Downloading Ace ${updateVersion} as a complete file…`;
       updateLastPercent = s.percent;
@@ -1914,7 +1763,7 @@ if (logClearBtn)
 
 function openSettings() {
   settingsOverlay.hidden = false;
-  refreshKb(); // the Materials tab shows what is loaded now
+  refreshKb();
   const isSupporter = netCfg && netCfg.role === "supporter";
   activateTab("apikeys");
   refreshTranscriptionUI();
@@ -1935,7 +1784,6 @@ function closeSettings() {
 
 settingsBtn.addEventListener("click", openSettings);
 settingsCloseBtn.addEventListener("click", closeSettings);
-// Modal behaviour: click on the dimmed backdrop or press Escape to close.
 settingsOverlay.addEventListener("click", (e) => { if (e.target === settingsOverlay) closeSettings(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !settingsOverlay.hidden) closeSettings(); });
 
@@ -1977,7 +1825,6 @@ function updateRecTitle() {
   recBtn.title = `${recState ? "Stop" : "Start"} voice transcription`;
 }
 
-// Show only the key field that belongs to the selected engine.
 function updateEngineBlocks(engine) {
   const dg = document.getElementById("deepgramBlock");
   const xa = document.getElementById("xaiBlock");
@@ -2025,13 +1872,11 @@ function applyMeetingConfigUi(cfg) {
   document.querySelectorAll('input[name="setupMeetingType"]').forEach((el) => {
     el.checked = el.value === type;
   });
-  // Wizard accordion: open the group that holds the chosen type.
   const card = document.querySelector('input[name="setupMeetingType"]:checked');
   const group = card && card.closest("details.stage-group");
   if (group) group.open = true;
 }
 
-// Hiring call or team meeting: the materials step marks what is required.
 function markMeetingKind(cfg) {
   if (cfg && cfg.kind) document.body.classList.toggle("meeting-hiring", cfg.kind === "hiring");
   return cfg;
@@ -2040,8 +1885,6 @@ async function refreshMeetingUI() {
   if (!window.api.getMeetingConfig) return;
   applyMeetingConfigUi(markMeetingKind(await window.api.getMeetingConfig()));
 }
-// A hiring call needs the resume, the job description and the salary
-// expectation. Returns what is missing (empty = fine) and marks it on screen.
 async function missingHiringMaterials() {
   const cfg = window.api.getMeetingConfig ? await window.api.getMeetingConfig() : null;
   const note = document.getElementById("setupRequired");
@@ -2072,7 +1915,6 @@ async function persistMeeting(patch) {
   if (!window.api.setMeetingConfig) return;
   const before = answerCfgCache && answerCfgCache.slots ? JSON.stringify(answerCfgCache.slots) : "";
   applyMeetingConfigUi(markMeetingKind(await window.api.setMeetingConfig(patch)));
-  // Automatic models: say what the new meeting type picked.
   try {
     const cfg = await window.api.getAnswerConfig();
     if (cfg && cfg.autoModels && cfg.slots && JSON.stringify(cfg.slots) !== before && document.body.classList.contains("in-interview")) {
@@ -2083,7 +1925,6 @@ async function persistMeeting(patch) {
   } catch {}
 }
 
-// The type picked on the wizard's first step.
 async function saveWizardMeetingType() {
   const el = document.querySelector('input[name="setupMeetingType"]:checked');
   await persistMeeting({ type: (el && el.value) || "recruiter_screen" });
@@ -2140,11 +1981,6 @@ if (recordSessionEl) recordSessionEl.addEventListener("change", () => persistTx(
 const uploadSessionEl = document.getElementById("uploadSession");
 if (uploadSessionEl) uploadSessionEl.addEventListener("change", () => persistTx({ uploadSession: uploadSessionEl.checked }));
 
-// ── Transcription connection ───────────────────────────────────────────────
-// Main retries a lost Deepgram connection at once and then every 5 s, keeping
-// what is said meanwhile. Say so once when it is lost and once when it is
-// back; the mic button is amber in between. When the computer's network comes
-// back, ask for a retry at once.
 if (window.api.onTranscriptConnection) window.api.onTranscriptConnection((s) => {
   const state = s && s.state;
   if (recBtn) recBtn.classList.toggle("reconnecting", state === "lost");
@@ -2158,9 +1994,6 @@ if (window.api.onTranscriptConnection) window.api.onTranscriptConnection((s) => 
 });
 window.addEventListener("online", () => { if (window.api.networkOnline) window.api.networkOnline(); });
 
-// ── Appearance: Dark / Light / System (theme.js applies it) ────────────────
-// Answer text size (Settings → Appearance; Ctrl+= / Ctrl+- / Ctrl+0): only
-// the generated answers change, through --answer-scale.
 const textScaleSegEl = document.getElementById("textScaleSeg");
 function showTextScale(v) {
   if (Number(v) > 0) document.documentElement.style.setProperty("--answer-scale", String(v));
@@ -2183,8 +2016,6 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "-" || e.key === "_") { e.preventDefault(); window.api.stepTextScale(-1); }
   else if (e.key === "0" && !e.shiftKey) { e.preventDefault(); window.api.stepTextScale(0); }
 });
-// Main window size (Settings → Appearance): applied when the slider is let go,
-// so the window does not change under the pointer while dragging.
 const winWidthEl = document.getElementById("windowWidth");
 const winHeightEl = document.getElementById("windowHeight");
 function showWindowSize(r) {
@@ -2213,7 +2044,6 @@ if (winWidthEl && winHeightEl && window.api.getWindowSize) {
   if (resetEl) resetEl.addEventListener("click", () => window.api.setWindowSize(null, null)
     .then(() => window.api.getWindowSize()).then(showWindowSize).catch(() => {}));
 }
-// Settings → Introduction style: rotate, or always one shape.
 const introStyleEl = document.getElementById("introStyle");
 if (introStyleEl && window.api.getIntroStyle) {
   window.api.getIntroStyle().then((r) => {
@@ -2260,8 +2090,6 @@ if (themeSegEl) themeSegEl.addEventListener("click", (e) => {
 window.addEventListener("ace-theme", syncThemeSeg);
 syncThemeSeg();
 
-// Title-bar button: one click between light and dark (the theme on screen
-// now decides which; "System" stays available in Settings → Appearance).
 const themeBtnEl = document.getElementById("themeBtn");
 function syncThemeBtn() {
   if (!themeBtnEl) return;
@@ -2278,11 +2106,6 @@ if (themeBtnEl) themeBtnEl.addEventListener("click", () => {
 window.addEventListener("ace-theme", syncThemeBtn);
 syncThemeBtn();
 
-// ── Display cards: a small picture of each display ─────────────────────────
-// Used wherever a display is picked (the recording's screen, the screen a
-// supporter watches), so the right one is recognised by eye. items:
-// [{ id, label, src }] where label is "Display 2: NAME, 1920×1080 (main)" and
-// src a picture (or none yet). Works in the supporter's pop-out window too.
 function parseDisplayLabel(label, i) {
   const m = /^Display (\d+)(?::\s*([^,]*))?(?:,\s*(\d+\s*×\s*\d+))?/.exec(label || "");
   return {
@@ -2319,9 +2142,6 @@ function renderDisplayCards(container, items, current, onPick) {
   });
 }
 
-// Which display the recording captures: in Settings, and (with two or more
-// displays) from the arrow next to the record button. Both show the displays
-// as pictures; '' means "the main display, whichever it is".
 const recordDisplaySel = document.getElementById("recordDisplaySelect");
 const recordDisplayCards = document.getElementById("recordDisplayCards");
 const recDisplayBtn = document.getElementById("recDisplayBtn");
@@ -2335,7 +2155,6 @@ async function loadRecordThumbs() {
 function recordCardItems() {
   return recordDisplays.map((d) => ({ id: d.id, label: d.label, src: recordThumbs[d.id] }));
 }
-// The display id the recording really uses ('' resolves to the main one).
 function recordCurrentId() {
   const v = recordDisplaySel ? recordDisplaySel.value : "";
   return v || ((recordDisplays.find((d) => d.main) || recordDisplays[0] || {}).id || "");
@@ -2415,8 +2234,6 @@ if (recordDisplaySel) recordDisplaySel.addEventListener("change", async () => {
   const chosen = recordDisplays.find((d) => d.id === recordDisplaySel.value);
   renderRecordCards();
   if (document.body.classList.contains("in-interview")) toast(`Recording ${chosen ? chosen.label.replace(/,.*$/, "") : "the main display"}.`, "info");
-  // A running recording moves to the new screen: the file so far is closed
-  // and a second one starts; End saves both with the session.
   if (typeof window.isRecording === "function" && window.isRecording()) {
     try { await window.stopRecording(); } catch {}
     if (typeof window.startRecording === "function") window.startRecording(true);
@@ -2437,7 +2254,7 @@ if (recIndicatorEl) recIndicatorEl.addEventListener("click", async () => {
     if (typeof window.stopRecording === "function") await window.stopRecording();
     toast("Recording stopped. Click the camera to record again.", "warn");
   } else if (typeof window.startRecording === "function") {
-    window.startRecording(true); // manual: record even if auto-record is off in Settings
+    window.startRecording(true);
   }
 });
 const keepFocusEl = document.getElementById("keepFocus");
@@ -2626,8 +2443,6 @@ function beginCapture(action) {
     await window.api.setHotkey(a, combo);
   };
   document.addEventListener("keydown", captureKeyHandler, true);
-  // On Windows the window never takes focus (type-through.js); recording a
-  // combo needs the real key events, so it may for as long as this listens.
   if (window.typeThroughRealFocus) window.typeThroughRealFocus(true);
 }
 
@@ -2685,7 +2500,6 @@ function showInterimPreview(text) {
 }
 const composerInput = document.getElementById("composerInput");
 
-// One-shot append: drop text onto the end of the composer.
 function appendToComposer(text) {
   const t = (text || "").trim();
   if (!t || !composerInput) return;
@@ -2695,8 +2509,6 @@ function appendToComposer(text) {
   kickSpeculative(false);
 }
 
-// Meeting talk goes into speaker bubbles, not the composer. The input box
-// stays free for the user's own questions.
 let liveSeg = "";
 let liveMeetEl = null;
 let lastMeetEl = null;
@@ -2715,13 +2527,6 @@ function speakerLineBlock(text) {
     .join("\n");
 }
 
-// ── The transcript bubble ────────────────────────────────────────────────────
-// Everything said between two submissions goes into ONE bubble, one line per
-// speaker turn, each line reading "Name : what they said" — the other side and
-// the app user alike. Send seals the bubble and the next words
-// open a new one. Each line keeps its committed words and a live tail (an
-// interim hypothesis
-// mode), so the newest words show the moment they are heard.
 function lineDisplay(l) { return joinSpeech(l.text, l.live); }
 function renderLine(l) {
   if (!l.wordsEl) return;
@@ -2729,7 +2534,6 @@ function renderLine(l) {
   l.rowEl.classList.toggle("meet-line-live", !!l.live);
 }
 function bubbleLines(el) { return (el && el._lines) || []; }
-// The bubble's text as the model, the editor and the session file see it.
 function bubbleText(el, committedOnly) {
   return bubbleLines(el)
     .map((l) => ({ who: l.who, text: (committedOnly ? l.text : lineDisplay(l)).trim() }))
@@ -2756,7 +2560,6 @@ function appendLine(el, who, text, live) {
   syncLine(l);
   return l;
 }
-// Keep the line's DOM and its transcript turn in step with its words.
 function syncLine(l) {
   renderLine(l);
   l.turn.who = l.who;
@@ -2774,8 +2577,6 @@ function persistMeetBubble(el, sealed) {
   return window.api.sessionRecordMeet({ who, text: bubbleText(el, true), lines, sealed: !!sealed, id: el._tid || "" });
 }
 
-// The last few lines, "Name: words", for the answer prompt. The open bubble's
-// lines are already in meetingTurns (each line IS a turn), live tail included.
 function meetingTranscriptText() {
   return meetingTurns
     .filter((t) => t && String(t.text || "").trim())
@@ -2815,8 +2616,6 @@ function clearMeetBubble(el) {
   if (typeof syncSendEnabled === "function") syncSendEnabled();
 }
 
-// A new bubble. `lines` is [{ who, text, live? }]; the first line may be
-// live (voice interim). Returns the element, with _lines built.
 function addMeetBubble(lines, live) {
   if (!answerHistory) return null;
   if (answerEmpty) answerEmpty.hidden = true;
@@ -2848,8 +2647,6 @@ function addMeetBubble(lines, live) {
   mkBtn("meet-remove", "Remove this transcript (Shift+Z)", "x", () => {
     clearMeetBubble(el);
     el.remove();
-    // Forget the removed bubble so the next transcript starts a new one
-    // instead of being appended to a detached element.
     if (lastMeetEl === el) lastMeetEl = null;
     if (liveMeetEl === el) liveMeetEl = null;
     liveSeg = "";
@@ -2872,9 +2669,6 @@ function addMeetBubble(lines, live) {
   return el;
 }
 
-// Inline edit of a transcript bubble: textarea + Send/Cancel. Send answers the
-// edited text and keeps it in the bubble. Lines keep their "Name : words" form;
-// a line without a name keeps the name it had.
 function beginMeetEdit(el) {
   if (!el || el._editing) return;
   el._editing = true;
@@ -2919,7 +2713,6 @@ function beginMeetEdit(el) {
   ta.focus();
 }
 
-// Commit every live tail and close the bubble: the next words open a new one.
 function sealMeetBubble() {
   if (lastMeetEl) {
     lastMeetEl.classList.remove("meet-live");
@@ -2945,10 +2738,6 @@ function joinSpeech(a, b) {
   return a + " " + b;
 }
 
-// One turn of speech into the open bubble. Same speaker as the last line: the
-// line grows (final words are committed, interim words replace the live tail).
-// Anyone else: a new line under theirs. The app user's own words never come
-// here — they go to the saved transcript and the recording only.
 function applyMeetLine(who, text, speakerId, isFinal) {
   who = String(who || "").trim() || "Interviewer";
   text = String(text || "").trim();
@@ -2963,11 +2752,6 @@ function applyMeetLine(who, text, speakerId, isFinal) {
     const lines = bubbleLines(el);
     let last = lines[lines.length - 1];
     if (last && last.who !== who) {
-      // Someone else starts. The previous line's live tail is dropped, not
-      // committed: an interim is contained in the final that follows it, so
-      // committing it here would show the words twice. An interim can also be
-      // named before the screen read settles and its final named differently;
-      // a line left with no words goes, and its predecessor may be this speaker.
       if (last.live) { last.live = ""; syncLine(last); }
       if (!last.text.trim()) {
         last.rowEl.remove();
@@ -3003,8 +2787,6 @@ function streamSegment(text, isFinal, speakerId, turns) {
     ? turns.filter((t) => t && String(t.text || "").trim())
     : speakerLineBlock(text).split("\n").filter(Boolean).map((ln) => ({ text: ln.replace(/^Interviewer:\s*/i, "") }));
   if (!rows.length) return;
-  // Main names each line after the person who said it (the meeting screen and
-  // the voice). Finished words of several people: one line each, in order.
   const named = rows.filter((r) => r.who);
   if (isFinal && named.length > 1 && new Set(named.map((r) => r.who)).size > 1) {
     rows.forEach((r) => applyMeetLine(r.who || "Interviewer", String(r.text || "").trim(), 0, true));
@@ -3014,8 +2796,6 @@ function streamSegment(text, isFinal, speakerId, turns) {
   if (body) applyMeetLine(rows[0].who || "Interviewer", body, 0, isFinal);
 }
 
-// Coalesce the stream of interim hypotheses to a steady ~12fps so the input
-// updates smoothly instead of stuttering on every packet.
 let pendingInterim = null;
 let interimFlushTimer = null;
 const INTERIM_FLUSH_MS = 40;
@@ -3060,8 +2840,6 @@ window.api.onTranscriptLive((payload) => {
     scheduleInterimFlush();
   }
 });
-// Utterance boundary (vad_events): lock any pending live segment so trailing
-// words aren't left dangling, and clear the live preview.
 window.api.onUtteranceEnd(() => {
   if (interimFlushTimer) { clearTimeout(interimFlushTimer); interimFlushTimer = null; }
   if (pendingInterim != null) {
@@ -3080,17 +2858,11 @@ window.api.onUtteranceEnd(() => {
   liveSeg = "";
   liveMeetEl = null;
   clearInterimPreview();
-  // Prefetch a meeting reaction only if the user is not already typing a question.
   if (!composerInput || !composerInput.value.trim()) kickSpeculative(true);
 });
 
-// macOS system audio: PCM chunks from the helper are pushed into the feed node.
 const IS_MAC = /Mac/i.test(navigator.platform || "");
 let macSysFeed = null;
-// One helper process serves everyone who needs the Mac's sound (transcription,
-// and the supporter's stream in interview mode): starting it again would kill
-// the running one, so it is started for the first user and stopped after the
-// last. Others take its PCM through subscribe().
 const macSysAudio = (() => {
   const subs = new Set();
   let users = 0, running = false, starting = null;
@@ -3119,7 +2891,6 @@ const macSysAudio = (() => {
 if (window.api.onMacSystemAudioChunk) {
   window.api.onMacSystemAudioChunk((buf) => {
     if (macSysFeed) { try { macSysFeed.port.postMessage(buf); } catch {} }
-    // The session recorder (recorder.js) takes the same PCM for the video's audio.
     if (window.__macRecSub) { try { window.__macRecSub(buf); } catch {} }
     macSysAudio.feed(buf);
   });
@@ -3148,9 +2919,7 @@ window.api.onTranscriptLiveError((msg) => {
   }
 });
 
-// Errors main reports on the generic error channel (paste, chat, help-me).
 window.api.onCaptureError((msg) => { log("Error: " + msg, "err"); toast(msg, "err"); });
-// ===== Answer panel =====
 const answerHistory = document.getElementById("answerHistory");
 const answerEmpty = document.getElementById("answerEmpty");
 const getAnswerBtn = document.getElementById("getAnswerBtn");
@@ -3169,7 +2938,6 @@ const railModelBtn = document.getElementById("railModelBtn");
 let currentAnswerEl = null;
 let answerCfgCache = { provider: "xai", model: "grok-4.20-0309-non-reasoning", keys: {}, fallbackModels: [] };
 
-// The slot of a format: Code and Diagram share one model, Project has its own.
 function modelSlotFor(mode) {
   return mode === "CODE" || mode === "DIAGRAM" ? "code" : mode === "PROJECT" ? "project" : "answer";
 }
@@ -3193,7 +2961,6 @@ function setProviderRadios(provider) {
   }
 }
 
-// Rail model button — opens native popup menu (provider + models)
 if (railModelBtn && window.api.showModelMenu) {
   railModelBtn.addEventListener('click', (e) => {
     e.preventDefault();
@@ -3202,16 +2969,12 @@ if (railModelBtn && window.api.showModelMenu) {
     window.api.showModelMenu({ x: r.left, y: r.top, width: r.width, height: r.height }, manualMode);
   });
 }
-// (The model menu saves the choice itself; the page follows answer-config-changed.)
 if (window.api.onAnswerConfigChanged) {
   window.api.onAnswerConfigChanged((cfg) => applyAnswerConfigUi(cfg));
 }
 
-// Manual mode — default Text; CODE/DIAGRAM force specific output format.
 let manualMode = 'ANSWER';
-// What main.js knows about VS Code (filled in at the end of this file).
 let vscodeState = { enabled: false, port: 2010, connected: false, name: "", active: "", branch: "", changed: 0, editsSinceReport: 0, lastError: "" };
-// The typing-speed slider only matters for Write-to-IDE, i.e. Code answers.
 function syncSpeedSlider() {
   const wrap = document.querySelector(".rail-speed-wrap");
   if (wrap) wrap.hidden = manualMode !== "CODE";
@@ -3231,7 +2994,6 @@ if (modeSeg) {
   });
 }
 
-// Clean display names shown in the dropdown instead of raw API IDs.
 const MODEL_DISPLAY = {
   "grok-4":                           "Grok 4  ⚡ latest",
   "grok-4-0709":                      "Grok 4 (Jul)  ⚡ latest",
@@ -3318,8 +3080,6 @@ function fillKeyFields(cfg) {
   setVal(answerKeyOpenaiEl, keys.openai || "");
 }
 
-// The lists keep the provider's order (newest first); the curated models
-// (fallbackModels: fastest to most capable) lead.
 function fillModelSelects(cfg, liveIds) {
   const fallback = (cfg.fallbackModels && cfg.fallbackModels.length)
     ? cfg.fallbackModels.slice()
@@ -3407,12 +3167,9 @@ if (answerProviderSelect) {
   answerProviderSelect.addEventListener("change", () => setAnswerProvider(answerProviderSelect.value));
 }
 
-// ===== Composer image attachments (multiple screenshots via Alt+A) =====
 const composerImgStrip = document.getElementById("composerImgStrip");
 
-// Array of { base64, mime } — supports multiple images.
 let attachedImages = [];
-// Saved at submit time so onAnswerStart can embed images in the question bubble.
 let pendingBubbleImages = [];
 
 function renderImgStrip() {
@@ -3433,7 +3190,6 @@ function renderImgStrip() {
     rm.title = "Remove";
     rm.addEventListener("click", () => {
       if (netCfg && netCfg.role === "supporter") {
-        // Not the owner of the list: ask the speaker to drop it.
         if (window.api.sendSignaling) window.api.sendSignaling({ type: "pending-remove", index: idx });
         return;
       }
@@ -3462,9 +3218,6 @@ function clearAttachedImages() {
   if (typeof syncSendEnabled === "function") syncSendEnabled();
 }
 
-// The pending captures are shared so both the speaker and the supporter see what
-// is about to be asked. The speaker owns the list; it sends the current set to
-// the connected supporter whenever it changes.
 function broadcastPendingImages() {
   if (!netCfg || netCfg.role !== "speaker" || !window.api.sendSignaling) return;
   if (typeof speakerPeers === "undefined" || speakerPeers.size === 0) return;
@@ -3473,29 +3226,18 @@ function broadcastPendingImages() {
     try { window.api.sendSignaling({ connId, type: "pending-images", images }); } catch {}
   }
 }
-// A supporter's capture of the speaker's screen, as { base64, mime }.
 function dataUrlToImage(dataUrl) {
   const m = /^data:(image\/[\w+]+);base64,([\s\S]+)$/.exec(String(dataUrl || ""));
   return m ? { base64: m[2], mime: m[1] } : null;
 }
 
-// Screenshot via Alt+A hotkey.
-// Captured entirely in the renderer using getUserMedia (chromeMediaSource:'desktop')
-// — the same mechanism used for system-audio capture — so no main-process IPC needed.
 async function doScreenshot() {
   try {
-    // The display the cursor is on, captured in the main process with
-    // desktopCapturer. This replaces a getUserMedia desktop capture that came
-    // back a solid green frame on one of two monitors on some GPUs; the
-    // desktopCapturer picture is correct on every display.
     let cursorDisplayId = "";
     try { cursorDisplayId = await window.api.getCursorDisplayId(); } catch {}
     const pngDataUrl = window.api.captureDisplayImage ? await window.api.captureDisplayImage(cursorDisplayId) : null;
     if (!pngDataUrl) { log("Screenshot: no desktop source available", "err"); return; }
 
-    // Re-encode the PNG to JPEG (about 10x smaller) so several screenshots pass
-    // through IPC cheaply. Decoding a data URL into an <img> has no GPU capture
-    // path, so it can never be green.
     const img = new Image();
     await new Promise((resolve, reject) => {
       img.onload = resolve;
@@ -3514,7 +3256,6 @@ async function doScreenshot() {
 }
 if (window.api.onTriggerScreenshot) window.api.onTriggerScreenshot(doScreenshot);
 
-// The capture buttons next to the question box: the same as Alt+S and Alt+A.
 const captureAreaBtn = document.getElementById("captureAreaBtn");
 const captureScreenBtn = document.getElementById("captureScreenBtn");
 if (captureAreaBtn) captureAreaBtn.addEventListener("click", (e) => {
@@ -3523,25 +3264,16 @@ if (captureAreaBtn) captureAreaBtn.addEventListener("click", (e) => {
 });
 if (captureScreenBtn) captureScreenBtn.addEventListener("click", (e) => { e.preventDefault(); doScreenshot(); });
 
-// Alt+S area-snip result — main captures the region and sends it here.
 if (window.api.onSnipImage) window.api.onSnipImage((img) => {
   if (img && img.base64) addAttachedImage(img.base64, img.mime || 'image/png');
 });
 
-// ── Latency optimizations ──────────────────────────────────
-// Pre-warm TLS on first activity. Speculate as soon as the composer looks
-// like a question (typing, or a finished transcript utterance) so the
-// first tokens are often already in flight when the user hits send.
 let _apiConnectionWarmed = false;
 let _speculativeTimer = null;
 let _speculativeText = null;
 const SPECULATE_MIN_CHARS = 6;
 const SPECULATE_DEBOUNCE_MS = 150;
 
-// While they talk: after each finished sentence the hidden answer starts again
-// with everything said so far (when at least 5 new words came in, at most
-// about once a second), so the answer to nearly the whole question is being
-// written by the time they stop. Each restart replaces the one before.
 let _specWordsAt = 0;
 let _specStartedAt = 0;
 function refreshSpeculationWhileTalking() {
@@ -3549,15 +3281,11 @@ function refreshSpeculationWhileTalking() {
   const live = liveMeetText();
   if (!live || Date.now() - _specStartedAt < 1000) return;
   const words = live.split(/\s+/).filter(Boolean).length;
-  // Something new they started saying (not the continuation of the text the
-  // hidden answer was started for) counts from zero.
   const prev = normQuestion(_speculativeText || "");
   const continues = !!prev && normQuestion(live).startsWith(prev.slice(0, 40));
   if (continues && words - _specWordsAt < 5) return;
   kickSpeculative(true);
 }
-// Deepgram heard them pause (150 ms): start the hidden answer now rather than
-// after 1.5 s of silence (the utterance end, which still starts it too).
 if (window.api.onTranscriptSpeechFinal) window.api.onTranscriptSpeechFinal(() => {
   if (!composerInput || !composerInput.value.trim()) kickSpeculative(true);
 });
@@ -3588,7 +3316,6 @@ function composerCanSubmit() {
   const q = composerInput ? composerInput.value.trim() : "";
   const live = liveMeetText();
   const imgs = typeof attachedImages !== "undefined" && attachedImages.length > 0;
-  // Project mode: an empty box asks for the status report.
   if (manualMode === "PROJECT" && vscodeState.connected) return true;
   return !!(q || live || imgs);
 }
@@ -3662,7 +3389,6 @@ function submitComposer() {
   const { t: q, mt, live, key: matchKey } = specSnapshot();
   if (manualMode === "PROJECT" && !vscodeState.connected) { toast("VS Code is not connected. Install the Ace extension (Settings → VS Code).", "err"); return; }
   if (!q && attachedImages.length === 0 && !live && manualMode !== "PROJECT") {
-    // The live bubble may already be sealed; the transcript still has the question.
     if (!mt) { log("Nothing to answer yet — wait for the interviewer or type a question.", "info"); return; }
   }
 
@@ -3695,7 +3421,6 @@ function submitComposer() {
   composerInput.value = "";
   clearAttachedImages();
   syncSendEnabled();
-  // Keep the cursor in the box for the next question (the send button took it).
   try { composerInput.focus({ preventScroll: true }); } catch {}
 }
 
@@ -3727,32 +3452,21 @@ if (answerClearBtn) {
     lastMeetEl = null;
     liveSeg = "";
     if (answerEmpty) answerEmpty.hidden = false;
-    // Reset spacer so first new turn starts flush
     if (answerSpacer) answerSpacer.style.height = "0px";
     showAnswerJump(false);
     followTranscript = true;
-    // Also wipe the remembered answers/code/diagrams used to ground follow-ups.
     if (window.api.clearAnswerMemory) window.api.clearAnswerMemory();
   });
 }
 
-// Bring a transcript bubble into view as it grows: only while the reader is
-// at the end. The panel follows new transcript as long as the end of the last
-// bubble is in view. Scrolling up stops that, so an answer can be read in
-// peace; scrolling back down to the end of the last bubble starts it again.
-// While it is off, a bar above the message box shows the newest words as they
-// are heard; clicking it goes to the end and follows again. A bubble taller
-// than the panel is lined up by its bottom edge so the newest words show.
 const answerJumpBtn = document.getElementById("answerJump");
 let followTranscript = true;
-let answerScrollTop = 0; // where the panel was last put by this code, or seen
+let answerScrollTop = 0;
 function lastTurnEndVisible() {
   const last = lastTurnEl();
   if (!last) return true;
   return last.getBoundingClientRect().bottom <= answerHistory.getBoundingClientRect().bottom + 24;
 }
-// A scroll made by this code, not by the reader: the scroll listener knows it
-// by its position and leaves following as it is.
 function setAnswerScroll(top) {
   answerHistory.scrollTop = top;
   answerScrollTop = answerHistory.scrollTop;
@@ -3765,12 +3479,11 @@ function showAnswerJump(on, bubble) {
     const textEl = answerJumpBtn.querySelector("span");
     const lines = bubble ? bubble.querySelectorAll(".meet-line") : [];
     const lastLine = lines.length ? lines[lines.length - 1] : null;
-    const nameEl = lastLine && lastLine.querySelector(".meet-name"); // its " : " is drawn by CSS
+    const nameEl = lastLine && lastLine.querySelector(".meet-name");
     const line = lastLine
       ? (nameEl ? nameEl.textContent + ": " + lastLine.textContent.slice(nameEl.textContent.length) : lastLine.textContent)
       : (bubble ? bubble.textContent : "");
     const t = String(line || "").replace(/\s+/g, " ").trim();
-    // The newest words matter most: a long line keeps its end.
     if (textEl) textEl.textContent = t ? (t.length > 80 ? "…" + t.slice(-80).replace(/^\S*\s/, "") : t) : "New transcript";
     answerJumpBtn.title = "Go to the newest transcript (and follow it again)";
   }
@@ -3780,8 +3493,6 @@ function revealMeetBubble(el) {
   if (!el || !answerHistory) return;
   try {
     const cRect = answerHistory.getBoundingClientRect();
-    // What came before it still runs past the bottom (an answer longer than
-    // the panel, still being written): the reader is not at the end.
     const prev = el.previousElementSibling;
     if (followTranscript && prev && prev !== answerSpacer && prev.getBoundingClientRect().bottom > cRect.bottom + 24) followTranscript = false;
     if (!followTranscript) { showAnswerJump(true, el); return; }
@@ -3796,19 +3507,15 @@ function revealMeetBubble(el) {
 if (answerJumpBtn) answerJumpBtn.addEventListener("click", () => {
   followTranscript = true;
   showAnswerJump(false);
-  // The newest bubble's bottom at the panel's bottom (not the scroll end: a
-  // spacer below the last turn would leave the panel blank).
   const last = lastTurnEl();
   if (!last) return;
   const c = answerHistory.getBoundingClientRect();
   const r = last.getBoundingClientRect();
   if (r.bottom > c.bottom - 12) answerHistory.scrollTo({ top: answerHistory.scrollTop + r.bottom - c.bottom + 12, behavior: "smooth" });
 });
-// The reader's own scrolling: up stops following, down to the end of the last
-// bubble starts it again.
 if (answerHistory) answerHistory.addEventListener("scroll", () => {
   const t = answerHistory.scrollTop;
-  if (Math.abs(t - answerScrollTop) < 2) return; // this code's own scroll
+  if (Math.abs(t - answerScrollTop) < 2) return;
   const up = t < answerScrollTop;
   answerScrollTop = t;
   if (up) followTranscript = false;
@@ -3816,9 +3523,6 @@ if (answerHistory) answerHistory.addEventListener("scroll", () => {
   if (followTranscript) showAnswerJump(false);
 });
 
-// Spacer div pinned at the bottom of answerHistory — always sized to the
-// panel height so there is always room to scroll any turn to the top,
-// even when total content is shorter than the panel.
 let answerSpacer = null;
 function ensureSpacer() {
   if (!answerHistory) return;
@@ -3827,7 +3531,6 @@ function ensureSpacer() {
     answerSpacer.className = "answer-spacer";
     answerHistory.appendChild(answerSpacer);
   }
-  // Keep spacer = full panel height so any turn can reach the top
   answerSpacer.style.height = answerHistory.clientHeight + "px";
 }
 
@@ -3867,7 +3570,6 @@ function addAnswerTurn(question, imgs, mode, ts) {
     qText.className = "answer-q-text";
     if (question) qText.textContent = question;
     q.appendChild(qText);
-    // Header row above the bubble — same layout and buttons as transcript bubbles.
     const head = document.createElement("div");
     head.className = "meet-head answer-q-head";
     const who = document.createElement("div");
@@ -3909,18 +3611,14 @@ function addAnswerTurn(question, imgs, mode, ts) {
     badge.textContent = mode === 'DIAGRAM' ? '⬡ Diagram' : mode === 'PROJECT' ? '⧉ Project' : '⌨ Live Code';
     a.appendChild(badge);
   }
-  // Streaming text goes into a child div so the badge span is never touched
   const streamDiv = document.createElement("div");
   streamDiv.className = "answer-stream";
   a.appendChild(streamDiv);
   a._streamEl = streamDiv;
-  // Answer timestamp — filled in when streaming completes.
   const aTime = document.createElement("div");
   aTime.className = "answer-time answer-time--a";
   a.appendChild(aTime);
   a._timeEl = aTime;
-  // Double-click code or a diagram: a note of its own. Anything else in the
-  // answer: to the sticky note.
   a.title = turnMode === "CODE" || turnMode === "DIAGRAM"
     ? "Double-click to open in a note of its own"
     : "Double-click to send to sticky note (code or a diagram opens in a note of its own)";
@@ -3931,19 +3629,12 @@ function addAnswerTurn(question, imgs, mode, ts) {
   ensureSpacer();
   answerHistory.insertBefore(turn, answerSpacer);
 
-  // Land on the start of the answer, with a strip of what came before it
-  // (the question, or the transcript) above for context. Measured from the
-  // answer's TOP: on Submit a drafted answer is pasted in whole before this
-  // runs, and measuring a bottom edge would open the bubble at its end.
   landOnNewAnswer(turn);
   return a;
 }
 
-// Where a new answer opens: its start, with a strip of what came before it
-// (its question, or the transcript) above for context. The supporter's mirror
-// of the panel lands the same way (applyMirror).
 function landOnNewAnswer(turn) {
-  showAnswerJump(false); // the new answer is what is read now
+  showAnswerJump(false);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     if (!turn.isConnected) return;
     const a = turn.querySelector(":scope > .answer-a") || turn;
@@ -3953,12 +3644,10 @@ function landOnNewAnswer(turn) {
     const prev = q || turn.previousElementSibling;
     const context = prev ? Math.min(72, prev.getBoundingClientRect().height) : 0;
     setAnswerScroll(Math.max(0, aTopInScroll - context));
-    // Following goes on only if the whole answer fits on screen.
     followTranscript = lastTurnEndVisible();
   }));
 }
 
-// Reflect a mode in the segmented control + manualMode state.
 function setManualMode(mode) {
   manualMode = mode || 'ANSWER';
   if (modeSeg) modeSeg.querySelectorAll('.mode-seg-btn').forEach((b) =>
@@ -3967,24 +3656,16 @@ function setManualMode(mode) {
   if (typeof mirrorState !== "undefined" && mirrorState && mirrorState.active && window.api.mirrorOut) window.api.mirrorOut({ mode: manualMode, ops: [] });
 }
 
-// Resend (regenerate): re-submit the same question/images as a new turn, in
-// whatever mode is CURRENTLY selected in the Text/Code/Diagram control (not the
-// original turn's mode) — so switching the selector then resending takes effect.
 function resendTurn(question, imgs) {
   const hasImgs = Array.isArray(imgs) && imgs.length > 0;
   if (!question && !hasImgs) return;
   if (typeof persistAnswerKeys === "function") persistAnswerKeys();
-  // Cancel any in-flight speculation, then fire a fresh request.
   _speculativeText = null;
   if (window.api.speculativeCancel) window.api.speculativeCancel();
-  // onAnswerStart embeds these into the new question bubble.
   pendingBubbleImages = hasImgs ? imgs.slice() : [];
   window.api.generateAnswer(question || "", hasImgs ? imgs : null, manualMode, { transcript: meetingTranscriptText() });
 }
 
-// Edit inline in the question bubble (ChatGPT-style): swap the text for a
-// textarea with Send/Cancel. Sending fires a fresh turn with the edited text
-// (same images + mode); the original turn is left untouched.
 function beginInlineEdit(q, question, imgs, mode) {
   if (!q || q._editing) return;
   q._editing = true;
@@ -4053,7 +3734,6 @@ window.api.onAnswerStart((data) => {
   pendingBubbleImages = [];
   currentAnswerEl = addAnswerTurn(question, imgs, answerMode);
 });
-// What the model took the question(s) to be, shown small above its answer.
 if (window.api.onAnswerQuestion) window.api.onAnswerQuestion((asked) => {
   if (!currentAnswerEl || !asked) return;
   let el = currentAnswerEl.querySelector(":scope > .answer-asked");
@@ -4066,18 +3746,12 @@ if (window.api.onAnswerQuestion) window.api.onAnswerQuestion((asked) => {
 });
 window.api.onAnswerChunk((delta) => {
   if (!currentAnswerEl) currentAnswerEl = addAnswerTurn("", null, 'ANSWER');
-  // Stream into the child div so the badge span is never destroyed by textContent=
   const target = currentAnswerEl._streamEl || currentAnswerEl;
   target.textContent += delta;
-  // No auto-scroll during streaming — user reads from the top and scrolls manually.
 });
-// Strip any prose before the first code/mermaid block for CODE and DIAGRAM modes.
-// Belt-and-suspenders: works even when the model ignores the no-intro instruction.
 function stripLeadingIntro(text, mode) {
   if (mode === 'CODE') {
     const idx = text.indexOf('```');
-    // idx >= 0: marker found — slice from it (idx=0 means already at start, safe)
-    // idx === -1: no code block found — return as-is
     return idx >= 0 ? text.slice(idx) : text;
   }
   if (mode === 'DIAGRAM') {
@@ -4094,7 +3768,6 @@ window.api.onAnswerDone((v) => {
     currentAnswerEl.classList.remove("streaming");
     if (currentAnswerEl._timeEl) currentAnswerEl._timeEl.textContent = fmtTime();
     const answerMode = currentAnswerEl.dataset.mode || 'ANSWER';
-    // Read raw streamed text from the child stream div (keeps badge untouched)
     const streamEl = currentAnswerEl._streamEl || currentAnswerEl;
     let rawText = streamEl.textContent || '';
 
@@ -4112,7 +3785,6 @@ window.api.onAnswerDone((v) => {
       return;
     }
 
-    // Strip intro prose for CODE/DIAGRAM before any further processing
     if (answerMode === 'CODE' || answerMode === 'DIAGRAM') {
       const stripped = stripLeadingIntro(rawText, answerMode);
       rawText = stripped;
@@ -4123,7 +3795,7 @@ window.api.onAnswerDone((v) => {
     if (stickyMatch) {
       const script = stickyMatch[1].trim();
       const md = rawText.replace(/<sticky>[\s\S]*?<\/sticky>/i, '').trimEnd();
-      currentAnswerEl._rawText = md; // raw markdown for double-click → sticky
+      currentAnswerEl._rawText = md;
       streamEl.textContent = md;
       renderMermaidInElement(streamEl);
       if (streamEl.classList.contains('has-diagram')) currentAnswerEl.classList.add('has-diagram');
@@ -4131,22 +3803,17 @@ window.api.onAnswerDone((v) => {
       if (window.api.openSticky) window.api.openSticky();
       if (window.api.sendStickyText) window.api.sendStickyText(script);
     } else {
-      currentAnswerEl._rawText = rawText; // raw markdown for double-click → sticky
+      currentAnswerEl._rawText = rawText;
       streamEl.textContent = rawText;
       renderMermaidInElement(streamEl);
       if (streamEl.classList.contains('has-diagram')) currentAnswerEl.classList.add('has-diagram');
     }
     if (answerMode === 'ANSWER' && window.ReadMarker) window.ReadMarker.attach(streamEl);
 
-    // For CODE mode — add Copy + Write to IDE action bar
     if (answerMode === 'CODE') {
       appendCodeActions(currentAnswerEl);
     }
 
-    // Once the main diagram/program is produced, drop back to Text mode so
-    // follow-up questions are answered (grounded on the CV, support material,
-    // and the diagram/code just produced) rather than forced into another
-    // diagram/code block.
     if ((answerMode === 'DIAGRAM' || answerMode === 'CODE') && manualMode === answerMode) {
       setManualMode('ANSWER');
       showStealthToast(answerMode === 'DIAGRAM'
@@ -4157,11 +3824,6 @@ window.api.onAnswerDone((v) => {
   currentAnswerEl = null;
 });
 
-// ── Notes: code or a diagram in a window of its own ──────────────────────────
-// Double-click a code block or a diagram: a new note with just that one
-// (colored code / the diagram at full size). Double-click elsewhere in a Code
-// or Diagram answer: its one code block or diagram, or the whole answer when
-// it has several. Anything else goes to the sticky note as before.
 function onAnswerDoubleClick(a, e) {
   const t = e && e.target && e.target.closest ? e.target : null;
   const stream = a._streamEl || a;
@@ -4206,14 +3868,9 @@ function openAnswerNote(a) {
   window.api.openNote({ kind: "answer", html: copy.innerHTML, mode, title: mode === "DIAGRAM" ? "Diagram answer" : "Code answer" });
 }
 
-// Double-click handler: push an answer bubble to the sticky note as rich
-// markdown, so the sticky renders its diagrams and code exactly like the chat.
 function injectAnswerToSticky(answerEl) {
   if (!answerEl) return;
-  // Clear the word-selection that a double-click leaves behind.
   try { window.getSelection().removeAllRanges(); } catch {}
-  // Prefer the stored raw markdown (has ```mermaid / code fences); fall back to
-  // the rendered text if it's missing.
   const md = (answerEl._rawText || (answerEl._streamEl || answerEl).textContent || '').trim();
   if (!md) return;
   if (window.api.sendStickyRich) window.api.sendStickyRich(md);
@@ -4222,7 +3879,6 @@ function injectAnswerToSticky(answerEl) {
   showStealthToast('Sent to sticky note');
 }
 
-// Subtle, auto-dismissing notice (kept low-key for stealth).
 let _stealthToastTimer = null;
 function showStealthToast(msg) {
   let el = document.getElementById('stealthToast');
@@ -4238,15 +3894,12 @@ function showStealthToast(msg) {
   _stealthToastTimer = setTimeout(() => el.classList.remove('stealth-toast--show'), 3200);
 }
 
-// ── Code action bar: Copy + Write to IDE ─────────────────────────────────────
 function extractCodeFromEl(el) {
-  // Look in the stream child div first, then fall back to the element itself
   const root = el._streamEl || el;
   const pre = root.querySelector('pre code') || root.querySelector('pre') || root.querySelector('code');
   return (pre ? pre.textContent : root.textContent).trim();
 }
 
-// Tracks the status element of the active write-to-IDE session
 let currentIdeStatusEl = null;
 
 function appendCodeActions(el) {
@@ -4269,12 +3922,10 @@ function appendCodeActions(el) {
   ideBtn.textContent = 'Write to IDE';
   ideBtn.addEventListener('click', () => startWriteToIde(el, ideBtn, stopBtn, statusEl));
 
-  // Live status — shows "Typing…" / "Paused (move mouse)" during a session.
   const statusEl = document.createElement('span');
   statusEl.className = 'code-action-status';
   statusEl.hidden = true;
 
-  // Stop (hard cancel) — hidden until typing is active for this bubble
   const stopBtn = document.createElement('button');
   stopBtn.className = 'code-action-btn code-action-btn--stop';
   stopBtn.textContent = '■ Stop';
@@ -4327,9 +3978,6 @@ function startWriteToIde(el, btn, stopBtn, statusEl) {
   tick();
 }
 
-// Reflect take-over pause state in the active bubble's status text. Pausing is
-// driven by mouse movement in the main process — move the mouse to pause, hold
-// still ~1.5s to resume.
 if (window.api && window.api.onIdeTypingState) {
   window.api.onIdeTypingState(({ paused, active }) => {
     if (!currentIdeStatusEl) return;
@@ -4337,7 +3985,6 @@ if (window.api && window.api.onIdeTypingState) {
   });
 }
 
-// Render the structured talking-script as a styled block inside the answer bubble.
 function appendScriptToAnswer(el, script) {
   const SECTIONS = ['OVERVIEW', 'WALKTHROUGH', 'KEY INSIGHT'];
   const wrapper = document.createElement('div');
@@ -4390,9 +4037,6 @@ function appendScriptToAnswer(el, script) {
   el.appendChild(wrapper);
 }
 
-// Markdown + Mermaid rendering lives in diagram-shared.js (loaded before this
-// file) so the sticky note renders diagrams/code identically. Here we just add
-// the answer-panel behaviour: click a diagram to open the zoom/pan viewer.
 function renderMermaidInElement(el) {
   renderDiagramsMarkdown(el, function (svgEl, ph) {
     ph.classList.add('expandable');
@@ -4407,7 +4051,6 @@ function renderMermaidInElement(el) {
   });
 }
 
-// ── Full-window diagram zoom/pan viewer ──────────────────────────────────────
 const diagramOverlay      = document.getElementById('diagramOverlay');
 const diagramOverlayStage = document.getElementById('diagramOverlayStage');
 const _dov = { scale: 1, tx: 0, ty: 0, vbW: 0, vbH: 0, svg: null, dragging: false, lastX: 0, lastY: 0 };
@@ -4427,7 +4070,6 @@ function _dovFit() {
 }
 function _dovZoomAt(cx, cy, factor) {
   const next = Math.max(0.1, Math.min(12, _dov.scale * factor));
-  // Keep the point under the cursor fixed while zooming.
   _dov.tx = cx - ((cx - _dov.tx) / _dov.scale) * next;
   _dov.ty = cy - ((cy - _dov.ty) / _dov.scale) * next;
   _dov.scale = next;
@@ -4448,10 +4090,8 @@ function openDiagramOverlay(sourceSvg) {
   _dov.svg = clone;
 
   diagramOverlay.hidden = false;
-  // Fit after layout settles so the stage has its real size.
   requestAnimationFrame(_dovFit);
 }
-// Open an uploaded/captured screenshot in the same zoom/pan viewer.
 function openImageOverlay(src) {
   if (!diagramOverlay || !diagramOverlayStage || !src) return;
   const img = new Image();
@@ -4462,7 +4102,7 @@ function openImageOverlay(src) {
     img.style.height = _dov.vbH + 'px';
     diagramOverlayStage.innerHTML = '';
     diagramOverlayStage.appendChild(img);
-    _dov.svg = img; // viewer transform applies to any element
+    _dov.svg = img;
     diagramOverlay.hidden = false;
     requestAnimationFrame(_dovFit);
   };
@@ -4486,13 +4126,11 @@ if (diagramOverlay) {
     const r = diagramOverlayStage.getBoundingClientRect();
     _dovZoomAt(r.width / 2, r.height / 2, 0.8);
   });
-  // Wheel zoom centred on the cursor
   diagramOverlayStage.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = diagramOverlayStage.getBoundingClientRect();
     _dovZoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.12 : 0.89);
   }, { passive: false });
-  // Drag to pan
   diagramOverlayStage.addEventListener('mousedown', (e) => {
     _dov.dragging = true; _dov.lastX = e.clientX; _dov.lastY = e.clientY;
     diagramOverlayStage.classList.add('dragging');
@@ -4508,7 +4146,6 @@ if (diagramOverlay) {
     _dov.dragging = false;
     diagramOverlayStage.classList.remove('dragging');
   });
-  // Double-click resets to fit; click on empty backdrop closes
   diagramOverlayStage.addEventListener('dblclick', _dovFit);
   diagramOverlay.addEventListener('mousedown', (e) => { if (e.target === diagramOverlay) closeDiagramOverlay(); });
   document.addEventListener('keydown', (e) => {
@@ -4528,15 +4165,10 @@ window.api.onAnswerError((msg) => {
   }
 });
 
-// Global "Get answer" hotkey (Ctrl+Enter) routed from main.
 if (window.api.onTriggerGetAnswer) window.api.onTriggerGetAnswer(() => submitComposer());
-// Scroll-answer hotkeys (Ctrl+Up / Ctrl+Down) scroll the answer history.
 if (window.api.onScrollAnswer) window.api.onScrollAnswer((dir) => {
   if (answerHistory) answerHistory.scrollTop += (dir || 0) * 120;
 });
-// The keys come from ace2me.com and stay in the main process (a window only
-// sees "set"); there are no key inputs. Only report a key for an input that actually exists so a
-// provider switch never overwrites stored keys with empty strings.
 function collectAnswerKeys() {
   const keys = {};
   if (answerKeyEl) keys.xai = answerKeyEl.value.trim();
@@ -4602,8 +4234,6 @@ async function refreshMicList() {
   }
 }
 
-// A virtual loopback input (BlackHole and the like) that the call audio is
-// routed to: the only way to get it on macOS before 13.
 const MAC_LOOPBACK_RE = /blackhole|loopback audio|soundflower|background music|vb-cable/i;
 async function openMacLoopbackDevice() {
   try {
@@ -4640,8 +4270,6 @@ async function startVoice() {
       toast("No audio source selected — enable Microphone or System audio in Settings → Audio sources.", "err");
       return;
     }
-    // macOS: never call getUserMedia while permission is denied (each call
-    // re-prompts); ask once if undetermined, and explain if denied.
     if (txCfg.captureMic !== false && window.api.getMicPermission) {
       let perm = await window.api.getMicPermission();
       if (perm === "not-determined" && window.api.requestMicPermission) perm = (await window.api.requestMicPermission()) ? "granted" : "denied";
@@ -4660,16 +4288,11 @@ async function startVoice() {
     const ctx = new AudioContext({ sampleRate: 16000 });
     const dest = ctx.createMediaStreamDestination();
     const streams = [];
-    // Deepgram only: transcribe the microphone on its own socket so the
-    // candidate's voice goes to the saved transcript, not the interviewer
-    // bubbles. (xAI keeps the mixed single-stream behaviour.)
     const splitMic = !isXai && txCfg.captureMic !== false && !!window.api.startMicDeepgramStream;
     const micDest = splitMic ? ctx.createMediaStreamDestination() : null;
 
     if (txCfg.captureMic !== false) {
       try {
-        // Match the reference project: clean the mic with echo cancellation and
-        // noise suppression — this measurably improves recognition accuracy.
         const baseAudio = {
           echoCancellation: true,
           noiseSuppression: true,
@@ -4683,8 +4306,6 @@ async function startVoice() {
         };
         const mic = await navigator.mediaDevices.getUserMedia(constraints);
         streams.push(mic);
-        // Only ever into its own stream: mixed into the meeting audio, the
-        // user's words would show up in the meeting bubbles.
         if (micDest) ctx.createMediaStreamSource(mic).connect(micDest);
         log(micDest ? "Mic capture started (own transcript stream)" : "Mic is recorded but not transcribed with this engine", "info");
       } catch (e) {
@@ -4706,8 +4327,6 @@ async function startVoice() {
         return false;
       };
       let sysOk = false;
-      // macOS: system audio comes from the ScreenCaptureKit helper (main
-      // process) and is mixed in through the pcm-feed worklet.
       if (IS_MAC && window.api.macSystemAudioStart) {
         let held = false;
         try {
@@ -4718,7 +4337,7 @@ async function startVoice() {
             const feed = new AudioWorkletNode(ctx, "pcm-feed", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
             feed.connect(dest);
             macSysFeed = feed;
-            held = false; // released by the stop below from now on
+            held = false;
             streams.push({ getTracks: () => [{ stop: () => { if (macSysFeed === feed) macSysFeed = null; macSysAudio.release(); } }] });
             sysOk = true;
             log("System audio: macOS ScreenCaptureKit", "info");
@@ -4730,8 +4349,6 @@ async function startVoice() {
           log("macOS system audio error: " + e.message, "err");
           if (held) macSysAudio.release();
         }
-        // Without the helper (macOS 12 and older, or no permission) the call
-        // audio can still come from a loopback device the user routes it to.
         if (!sysOk) {
           const loop = await openMacLoopbackDevice();
           if (loop) {
@@ -4743,8 +4360,6 @@ async function startVoice() {
           }
         }
       }
-      // Primary: WASAPI loopback via chromeMediaSource:'desktop' (more reliable).
-      // On macOS this is the fallback when the helper could not start, as in 2.2.
       if (!sysOk) try {
         const sourceId = await window.api.getDesktopSourceId();
         if (!sourceId) throw new Error("no desktop source");
@@ -4763,10 +4378,6 @@ async function startVoice() {
           },
         });
         if (IS_MAC) {
-          // This loopback also carries what Ace itself plays: the partner's
-          // microphone and the user's own one sent to the virtual cable. Mic
-          // sound must never reach the meeting bubbles, so it is silenced
-          // whenever one of those players is playing.
           sys.getVideoTracks().forEach((t) => t.stop());
           const audioTracks = sys.getAudioTracks();
           if (audioTracks.length) {
@@ -4779,7 +4390,6 @@ async function startVoice() {
             update();
             streams.push({ getTracks: () => [{ stop: () => players.forEach((el) => events.forEach((ev) => el.removeEventListener(ev, update))) }] });
             ctx.createMediaStreamSource(new MediaStream(audioTracks)).connect(gate).connect(dest);
-            // The session recorder takes the call audio from here on macOS.
             window.__macLoopbackStream = new MediaStream(audioTracks);
             sysOk = true;
             log("System audio capture started (loopback)", "info");
@@ -4795,7 +4405,6 @@ async function startVoice() {
       if (!sysOk && IS_MAC) {
         toast("Call audio is not captured on this Mac. On macOS 12 or older: install BlackHole 2ch (free), create a Multi-Output Device (your speakers + BlackHole) in Audio MIDI Setup and select it as the sound output, then start listening again.", "err");
       }
-      // Fallback: the previous getDisplayMedia path (not on macOS — it opens a picker and returns no system audio there).
       if (!sysOk && !IS_MAC) {
         try {
           const sys = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
@@ -4853,7 +4462,6 @@ async function startVoice() {
     recState = { ctx, streams, processor, micProcessor, streaming: true, xai: isXai };
     recBtn.classList.add("on");
     updateRecTitle();
-    // Record the whole session (screen + audio) alongside transcription.
     window.__recLog = (msg, kind) => log(msg, kind);
     window.__recToast = (msg) => toast(msg, "info");
     if (typeof window.startRecording === "function") window.startRecording();
@@ -5056,14 +4664,12 @@ async function persistNet(patch) {
     if (!el.checked) return;
     const role = el.value;
     if (netActionBtn && !netActionBtn.hidden) {
-      // Just update the choice; user clicks action button to actually start
       await persistNet({ role });
       teardownPeers();
       updateRoleVisibility();
       const status = await window.api.getNetworkStatus();
       renderNetStatus(status);
     } else {
-      // Mid-session role change — confirm and stop everything
       if (
         !window.confirm(
           "Switching role will disconnect the current session. Continue?",
@@ -5158,13 +4764,9 @@ const RTC_CONFIG = {
   ],
   iceTransportPolicy: "all",
 };
-// The servers set on ace2me.com (Ace app → Settings) replace these, so a TURN
-// server for strict networks can be added there without a new build.
 if (window.api.getIceServers)
   window.api.getIceServers().then((list) => { if (Array.isArray(list) && list.length) RTC_CONFIG.iceServers = list; }).catch(() => {});
 
-// A TURN server relays the connection when the two networks block a direct
-// one (a VPN, a mobile carrier, a company network). It is set on ace2me.com.
 function rtcHasRelay() {
   return (RTC_CONFIG.iceServers || []).some((sv) => [].concat((sv && sv.urls) || []).some((u) => /^turns?:/i.test(String(u))));
 }
@@ -5225,7 +4827,7 @@ function attachPcDiagnostics(peer, label) {
   }
 }
 const speakerPeers = new Map();
-let sidePaneCloseTimer = null; // delays reverting the window width so a quick reconnect doesn't flap it
+let sidePaneCloseTimer = null;
 let supporterPeer = null;
 let speakerLocalStream = null;
 let supporterMicStream = null;
@@ -5256,9 +4858,6 @@ function startLevelMeter(stream) {
     src.connect(levelAnalyser);
     levelSourceStream = stream;
     const data = new Uint8Array(levelAnalyser.fftSize);
-    // A level bar reads the same at ~20fps as at 60, so only recompute every
-    // ~50ms. With backgroundThrottling off this loop runs full-speed even when
-    // the window is hidden, so throttling it cuts real CPU for the whole call.
     let lastDrawn = 0;
     const tick = (ts) => {
       if (!levelAnalyser) return;
@@ -5312,15 +4911,8 @@ function toggleMicMute() {
 window.api.onTogglePtt(() => toggleMicMute());
 
 let speakerMicOnlyStream = null;
-let speakerSysCleanup = null; // stops the Mac system-audio feed made for the supporter
+let speakerSysCleanup = null;
 
-// macOS: the sound the Mac plays (the meeting, the OS), for the supporter.
-// Chromium has no system-audio capture on macOS: getDisplayMedia with audio is
-// refused there outright ("Invalid capture constraints"), which left the
-// supporter without the meeting's sound. It comes from the ScreenCaptureKit
-// helper instead (shared with transcription), as a 48 kHz track; that helper
-// leaves out Ace's own sound, so the supporter never hears themselves back.
-// macOS 12 and older: a loopback device such as BlackHole, if there is one.
 async function captureMacSystemAudioForSupporter() {
   if (window.api.macSystemAudioStart) {
     const r = await macSysAudio.acquire();
@@ -5364,7 +4956,6 @@ async function captureSpeakerStream() {
   const tracks = [];
   let micOk = false,
     sysOk = false;
-  // macOS asks for the microphone once; without the answer the capture fails.
   if (IS_MAC && window.api.getMicPermission) {
     try {
       const perm = await window.api.getMicPermission();
@@ -5501,9 +5092,6 @@ async function speakerHandleOpened(connId) {
     log("Speaker: nothing to stream — aborting connection " + connId, "err");
     return;
   }
-  // One stream for the supporter: the call's audio now, the screen once the
-  // peer is connected (see "connect" below). Kept per peer so the screen can
-  // be added or removed later.
   const stream = new MediaStream(audio.getTracks());
   const tracks = stream.getTracks();
   log(`Speaker[${connId}]: streaming ${tracks.length} track(s)`, "info");
@@ -5511,12 +5099,6 @@ async function speakerHandleOpened(connId) {
   createSpeakerPeer(connId, stream, true, 1);
 }
 
-// The direct connection to a supporter. The speaker makes the first offer
-// (gen 1). Some pairs of networks only connect when the other side offers
-// (seen: a Mac supporter and a Windows speaker never got past "checking",
-// while the same two connected at once the other way round), so when the
-// first try has not connected after a few seconds, and the supporter's Ace
-// can do it, both sides start again with the supporter offering (gen 2).
 const RTC_SWAP_AFTER_MS = 9000;
 function createSpeakerPeer(connId, stream, initiator, gen) {
   const old = speakerPeers.get(connId);
@@ -5548,7 +5130,7 @@ function createSpeakerPeer(connId, stream, initiator, gen) {
         "info",
       );
     }
-    if (speakerPeers.get(connId) !== entry) return; // a replaced try
+    if (speakerPeers.get(connId) !== entry) return;
     window.api.sendSignaling({ connId, type: "signal", payload: sig, gen });
   });
   peer.on("connect", async () => {
@@ -5556,9 +5138,6 @@ function createSpeakerPeer(connId, stream, initiator, gen) {
     if (entry.swapTimer) { clearTimeout(entry.swapTimer); entry.swapTimer = null; }
     log(`Speaker[${connId}]: P2P connected${gen > 1 ? " (the supporter made the offer)" : ""}`, "info");
     logSelectedPair(peer, `Speaker[${connId}]`);
-    // The screen capturer only produces a frame when something on the screen
-    // changes, so the track is added now, connected: its first frame reaches
-    // the supporter instead of being made before anyone could receive it.
     let on = false;
     if (netCfg && netCfg.shareScreen !== false) {
       const screen = await captureScreenForSupporter();
@@ -5612,8 +5191,6 @@ function createSpeakerPeer(connId, stream, initiator, gen) {
   });
 }
 
-// Which route the connection took (local network, VPN, through the NATs, a
-// TURN relay): in the log, for connection reports.
 async function logSelectedPair(peer, label) {
   const pc = peer && peer._pc;
   if (!pc) return;
@@ -5632,7 +5209,7 @@ function speakerHandleSignal(connId, payload, gen, caps) {
   const entry = speakerPeers.get(connId);
   if (!entry) return;
   if (Array.isArray(caps) && caps.includes("rtc-swap")) entry.canSwap = true;
-  if ((Number(gen) || 1) !== entry.gen) return; // from a replaced try
+  if ((Number(gen) || 1) !== entry.gen) return;
   try {
     entry.peer.signal(payload);
   } catch (e) {
@@ -5680,8 +5257,8 @@ async function ensureSupporterMic() {
 }
 
 let supporterPeerPromise = null;
-let supporterGen = 1;            // which try of the connection (see createSpeakerPeer)
-let supporterInitiator = false;  // gen 2 and up: this side makes the offer
+let supporterGen = 1;
+let supporterInitiator = false;
 async function ensureSupporterPeer() {
   if (supporterPeer) return supporterPeer;
   if (supporterPeerPromise) return supporterPeerPromise;
@@ -5717,8 +5294,7 @@ function _createSupporterPeer(localStream, initiator) {
         "info",
       );
     }
-    if (supporterPeer !== me) return; // a replaced try
-    // caps: this Ace can start again with the roles swapped (rtc-swap).
+    if (supporterPeer !== me) return;
     window.api.sendSignaling({ type: "signal", payload: sig, gen, caps: ["rtc-swap"] });
   });
   supporterPeer.on("connect", () => {
@@ -5761,12 +5337,10 @@ function _createSupporterPeer(localStream, initiator) {
   );
   supporterPeer.on("close", () => {
     log("Supporter: peer closed", "info");
-    if (supporterPeer !== me) return; // replaced by a new try: keep its state
+    if (supporterPeer !== me) return;
     supporterPeer = null;
     stopLevelMeter();
     if (me._wasConnected) { clearScreenView("The speaker left."); return; }
-    // Never connected: the screen area would otherwise stay dark, which looks
-    // like a capture problem on the speaker's computer.
     const why = noConnectionText();
     log("Supporter: no connection to the speaker (" + (rtcHasRelay() ? "a relay server is set" : "no relay server is set") + ")", "err");
     clearScreenView(why);
@@ -5786,7 +5360,7 @@ function _createSupporterPeer(localStream, initiator) {
 }
 
 function supporterHandleSignal(payload, gen) {
-  if ((Number(gen) || 1) < supporterGen) return; // from a replaced try
+  if ((Number(gen) || 1) < supporterGen) return;
   ensureSupporterPeer().then((peer) => {
     if (!peer) return;
     try {
@@ -5801,7 +5375,7 @@ window.api.onSignaling((msg) => {
   const type = msg.type;
   if (type === "opened") {
     if (netCfg && netCfg.role === "speaker" && msg.connId) {
-      if (sidePaneCloseTimer) { clearTimeout(sidePaneCloseTimer); sidePaneCloseTimer = null; } // a reconnect: keep the pane
+      if (sidePaneCloseTimer) { clearTimeout(sidePaneCloseTimer); sidePaneCloseTimer = null; }
       toast(`A supporter joined${msg.ip ? " from " + msg.ip : ""}.`, "info");
       speakerHandleOpened(msg.connId);
       mirrorStart();
@@ -5814,10 +5388,6 @@ window.api.onSignaling((msg) => {
       speakerHandleClosed(msg.connId);
       mirrorStop();
       chatSetStatus("The supporter left");
-      // Only one supporter connects at a time, so a close means none are left:
-      // always return to the fixed width (a stale WebRTC peer from a previous
-      // connection must not keep it open). A short delay first, so a brief drop
-      // that reconnects does not flap the window; 'opened' above cancels it.
       if (sidePaneCloseTimer) clearTimeout(sidePaneCloseTimer);
       sidePaneCloseTimer = setTimeout(() => {
         sidePaneCloseTimer = null;
@@ -5846,8 +5416,6 @@ window.api.onSignaling((msg) => {
       clearScreenView("Connection to the speaker closed.");
     }
   } else if (type === "capture-image") {
-    // The supporter captured the speaker's screen: add it to the composer so
-    // the AI can use it, and it is shared back to the supporter below.
     if (netCfg && netCfg.role === "speaker" && msg.dataUrl) {
       const im = dataUrlToImage(msg.dataUrl);
       if (im) { addAttachedImage(im.base64, im.mime); toast("Your supporter captured your screen.", "info"); }
@@ -5860,7 +5428,6 @@ window.api.onSignaling((msg) => {
       if (typeof syncSendEnabled === "function") syncSendEnabled();
     }
   } else if (type === "pending-images") {
-    // Supporter: mirror of the speaker's pending captures (display only).
     if (netCfg && netCfg.role === "supporter") {
       attachedImages = (Array.isArray(msg.images) ? msg.images : []).map((i) => ({ base64: i.base64, mime: i.mime || "image/png" }));
       renderImgStrip();
@@ -5901,7 +5468,7 @@ window.api.onSignaling((msg) => {
     log("Network: rejected (" + (msg.reason || "unknown") + ")", "err");
   } else if (type === "hello") {
     log("Network: connected as supporter (peer id " + msg.id + ")", "info");
-    supporterGen = 1; supporterInitiator = false; // a new session: the speaker offers first again
+    supporterGen = 1; supporterInitiator = false;
     supporterAdmittedUi();
   }
 });
@@ -5926,10 +5493,6 @@ function chatRemoveEmpty() {
   if (chatEmptyEl && chatEmptyEl.parentNode) chatEmptyEl.remove();
 }
 
-// One message as a row: the bubble, hover actions (edit for text, delete for
-// any), and the time. The row is one flex item, so several images keep their
-// full height instead of being squashed. Delete removes it from this view;
-// Edit (text) drops it back into the input to re-send a corrected version.
 function chatRow(bubble, ok, fromMe, ts, editText) {
   if (!chatHistoryEl) return;
   chatRemoveEmpty();
@@ -6023,8 +5586,6 @@ async function chatSendText() {
     : await window.api.sendChatText(text).catch(() => false);
   chatAddText(text, ok);
   if (!ok) chatSetStatus(speaker ? "Not sent: no supporter connected" : "Send failed (not connected)");
-  // Keep the cursor in the box so the next message can be typed right away
-  // (sending otherwise dropped focus and the box went dead until re-clicked).
   if (chatInputEl) chatInputEl.focus();
 }
 
@@ -6199,7 +5760,6 @@ if (helpAlertDismissEl)
 
 window.api.onHelpRequestReceived(() => showHelpAlert());
 
-// ── Mic mode pill + virtual cable mixer ─────────────────────────────────────
 const micPillEl = document.getElementById("micPill");
 const micPillIconEl = document.getElementById("micPillIcon");
 const micPillLabelEl = document.getElementById("micPillLabel");
@@ -6210,8 +5770,6 @@ const netListenDeviceEl = document.getElementById("netListenDevice");
 const netListenStatusEl = document.getElementById("netListenStatus");
 const testListenBtnEl = document.getElementById("testListenBtn");
 
-// The supporter's microphone: off, or heard by the speaker only. Nothing the
-// supporter says reaches the meeting.
 const MIC_MODE_LABELS = { mute: "MUTE", aOnly: "TO A" };
 const MIC_MODE_ICONS = {
   mute: "\u{1F507}",
@@ -6220,8 +5778,6 @@ const MIC_MODE_ICONS = {
 const MIC_MODES_R = ["mute", "aOnly"];
 let currentMicMode = "aOnly";
 
-// The virtual-cable output (when one is set) carries the speaker's own
-// microphone only; the supporter's voice is never mixed into it.
 let cableCtx = null;
 let cableAGain = null;
 let cableDest = null;
@@ -6673,8 +6229,6 @@ function updateNetStatusPill(status) {
   }
 }
 
-
-
 const testCableBtnEl = document.getElementById("testCableBtn");
 if (testCableBtnEl)
   testCableBtnEl.addEventListener("click", async () => {
@@ -6713,12 +6267,10 @@ if (testCableBtnEl)
     }
   });
 
-// Welcome / first-run modal
 (async () => {
   try {
     const seen = await window.api.getWelcomeSeen().catch(() => true);
     if (!seen) {
-      // The old popup is retired; the first-run tour (tour.js) uses this flag now.
     }
   } catch {}
 })();
@@ -6730,7 +6282,6 @@ if (welcomeDismissEl)
     window.api.setWelcomeSeen(true).catch(() => {});
   });
 
-// PTT hotkey label in mic-pill tooltip
 async function refreshMicPillTooltip() {
   const pill = document.getElementById("micPill");
   if (!pill) return;
@@ -6745,11 +6296,6 @@ async function refreshMicPillTooltip() {
 setTimeout(() => refreshMicPillTooltip().catch(() => {}), 500);
 window.api.onHotkeysChanged(() => refreshMicPillTooltip().catch(() => {}));
 
-// Chromium works out the window's drag areas from the page layout without
-// clipping them to scroll boxes. A clickable (no-drag) element scrolled up
-// under the title bar still claims its spot there, so the header stops moving
-// the window. Elements whose top is above the title bar's bottom edge get
-// `under-titlebar`, which clears their drag setting while they are up there.
 (function keepTitlebarDraggable() {
   const bar = document.querySelector(".titlebar");
   if (!bar) return;
@@ -6769,10 +6315,6 @@ window.api.onHotkeysChanged(() => refreshMicPillTooltip().catch(() => {}));
   }, true);
 })();
 
-// ── VS Code ──────────────────────────────────────────────────────────────────
-// The Project mode answers about the project open in VS Code (main.js keeps
-// the picture through vscode-bridge.js). Here: the mode button's state, the
-// composer placeholder, and the settings tab.
 const modeProjectBtn = document.getElementById("modeProjectBtn");
 const vscodeEnabledEl = document.getElementById("vscodeEnabled");
 const vscodePortEl = document.getElementById("vscodePort");
@@ -6839,16 +6381,6 @@ if (vscodePortEl) vscodePortEl.addEventListener("change", () => {
 refreshVscodeSettings();
 syncProjectMode();
 
-// ── Supporter sees the speaker's screen ──────────────────────────────────────
-// Speaker (B): the screen is captured the way the recorder does it and sent as
-// a video track on the same peer as the call's audio. B's own windows are
-// content-protected, so they are not in the picture. Supporter (A): the track
-// plays in the panel above the chat; a "screen" message says whether B shares,
-// which displays B has and which one is shown. A picks the display; B swaps
-// the track's source without a new connection.
-
-// getDisplayMedia, one call at a time, each for a chosen display ('' = the
-// recording's). Main answers the call without a picker (main.js).
 (function serializeDisplayCapture() {
   const md = navigator.mediaDevices;
   if (!md || typeof md.getDisplayMedia !== "function") return;
@@ -6867,11 +6399,10 @@ syncProjectMode();
 })();
 
 let speakerScreenStream = null;
-let speakerScreenDisplay = ""; // the display speakerScreenStream shows
-let shareDisplayId = "";       // the display the supporter picked ('' = the recording's)
+let speakerScreenDisplay = "";
+let shareDisplayId = "";
 const SCREEN_FPS = 15;
 
-// This computer's displays, and the one the supporter is shown.
 async function shareDisplayInfo() {
   let list = [];
   try { list = (window.api.listDisplays && (await window.api.listDisplays())) || []; } catch {}
@@ -6882,16 +6413,9 @@ async function shareDisplayInfo() {
   return { displays: list.map((d) => ({ id: d.id, label: d.label })), display: current };
 }
 
-// A new capture of one display (a fresh stream; the caller owns it).
 async function captureDisplayStream(displayId) {
   const video = { frameRate: { ideal: SCREEN_FPS, max: SCREEN_FPS }, width: { max: 1920 }, height: { max: 1080 } };
   let s = null;
-  // Windows: getDisplayMedia gets a capturer of its own (see recorder.js); the
-  // main process answers it with the chosen screen, no picker.
-  // macOS: the "desktop" capture, as before 2.7.32. The getDisplayMedia
-  // capture there, sent through the frame-repeating wrapper (steady-video.js),
-  // reached a supporter on Windows as a black picture. A still screen is
-  // covered by the supporter asking for a fresh picture (screen-refresh).
   if (!IS_MAC && window.captureDisplayMedia) {
     try { s = await window.captureDisplayMedia(displayId, { video, audio: false }); }
     catch (e) { log("Screen for supporter: display capture unavailable (" + e.message + "), using desktop capture", "info"); }
@@ -6931,18 +6455,11 @@ function adoptScreenStream(stream, displayId) {
   };
 }
 
-// Why the supporter gets no screen, told to them with the "screen" message:
-// 'mac-permission' = this Mac has not given Ace Screen Recording, 'failed' =
-// the capture itself failed, '' = sharing works (or is switched off).
 let screenNoShareWhy = "";
 async function captureScreenForSupporter() {
   if (speakerScreenStream && speakerScreenStream.getVideoTracks().some((t) => t.readyState === "live")) return speakerScreenStream;
   stopScreenForSupporter();
   screenNoShareWhy = "";
-  // Without the permission macOS still gives a "screen", but it holds only the
-  // wallpaper and the menu bar: the supporter would see an empty desktop. Say
-  // why instead. (Asking for a source still shows this Mac's own prompt and
-  // the speaker's notice, so the permission can be given.)
   if (IS_MAC && window.api.getScreenPermission) {
     const perm = await window.api.getScreenPermission().catch(() => "unknown");
     if (perm !== "granted") {
@@ -6975,8 +6492,6 @@ async function notifyScreenState(on, onlyConnId) {
   });
 }
 
-// The supporter picked one of this computer's displays: the same video track
-// now shows that display (replaceTrack, no new offer).
 let switchingShareDisplay = false;
 async function switchShareDisplay(displayId) {
   const info = await shareDisplayInfo();
@@ -7005,9 +6520,6 @@ async function switchShareDisplay(displayId) {
     switchingShareDisplay = false;
   }
 }
-// The supporter has no picture (it joined after the last change of a still
-// screen, or the picture broke): a new capture of the same display, swapped
-// in with replaceTrack, starts with a full picture.
 let refreshingShare = false, lastShareRefresh = 0;
 async function refreshShareScreen(why) {
   const live = speakerScreenStream && speakerScreenStream.getVideoTracks().some((t) => t.readyState === "live");
@@ -7034,8 +6546,6 @@ async function refreshShareScreen(why) {
   }
 }
 
-// What the screen's video sender is doing, in the log every 15 s while a
-// supporter watches (for "the supporter sees black" reports).
 setInterval(async () => {
   if (!speakerScreenStream || speakerPeers.size === 0) return;
   for (const [connId, entry] of speakerPeers) {
@@ -7056,8 +6566,6 @@ setInterval(async () => {
 if (window.api.onDisplaysChanged)
   window.api.onDisplaysChanged(() => { if (speakerPeers.size) notifyScreenState(!!speakerScreenStream); });
 
-// A small picture of each display for the supporter's display picker. Only
-// while the screen is shared, and only with more than one display.
 const thumbsSentAt = new Map();
 async function sendDisplayThumbs(connId) {
   if (!connId || !speakerPeers.has(connId) || !window.api.displayThumbnails) return;
@@ -7071,7 +6579,6 @@ async function sendDisplayThumbs(connId) {
   try { window.api.sendSignaling({ connId, type: "screen-thumbs", thumbs }); } catch {}
 }
 
-// The speaker's setting: on applies at once to every connected supporter.
 async function setShareScreen(on) {
   on = !!on;
   await persistNet({ shareScreen: on });
@@ -7104,7 +6611,6 @@ async function refreshSupporterSettings() {
     const cfg = await window.api.getNetworkConfig();
     if (shareScreenEl) shareScreenEl.checked = cfg.shareScreen !== false;
     if (supporterJoinAddrEl) {
-      // The same address the headset panel shows: the real network first.
       let addrs = [];
       try {
         const inv = window.api.getSupporterInvite && await window.api.getSupporterInvite();
@@ -7116,11 +6622,6 @@ async function refreshSupporterSettings() {
 }
 refreshSupporterSettings();
 
-// ── Supporter side ──
-// The speaker's screen shows in a small preview at the top of the chat column.
-// Double-click it (or the pop-out button) to open it in a window of its own
-// that can be made as large as needed or moved to another monitor. When the
-// speaker has more than one display, the numbered buttons pick which one.
 const screenViewEl = document.getElementById("screenView");
 const screenVideoEl = document.getElementById("screenVideo");
 const screenStatusEl = document.getElementById("screenStatus");
@@ -7129,10 +6630,10 @@ const screenStageEl = document.getElementById("screenStage");
 const screenToggleBtn = document.getElementById("screenToggleBtn");
 const screenPopBtn = document.getElementById("screenPopBtn");
 const screenDisplaysEl = document.getElementById("screenDisplays");
-let screenShareOn = null;   // what B last said: true / false / null (unknown)
-let remoteDisplays = [];    // B's displays: [{ id, label }]
-let remoteDisplay = "";     // the one shown
-let remoteThumbs = {};      // a small picture of each: { id: data URL }
+let screenShareOn = null;
+let remoteDisplays = [];
+let remoteDisplay = "";
+let remoteThumbs = {};
 let screenHasVideo = false;
 let screenStatusText = "Waiting for the speaker's screen…";
 
@@ -7162,7 +6663,7 @@ function describeScreen() {
 let screenTrackId = null;
 function attachScreenTrack(track) {
   if (!screenVideoEl || !track) return;
-  if (track.id === screenTrackId && screenVideoEl.srcObject) return; // the same track, told twice
+  if (track.id === screenTrackId && screenVideoEl.srcObject) return;
   screenTrackId = track.id;
   screenVideoEl.srcObject = new MediaStream([track]);
   const p = screenVideoEl.play();
@@ -7178,9 +6679,6 @@ function attachScreenTrack(track) {
   startScreenWatch();
 }
 
-// The supporter's side: is a picture arriving? No frame decoded, or a black
-// picture with nothing new for a while, asks the speaker for a fresh capture
-// (screen-refresh), and the numbers go to the log either way.
 let screenWatchTimer = null;
 function startScreenWatch() {
   if (screenWatchTimer) return;
@@ -7247,12 +6745,9 @@ function onScreenShareState(on, msg) {
   if (!on) clearScreenView(SCREEN_NO_SHARE_TEXT[(msg && msg.why) || ""] || SCREEN_NO_SHARE_TEXT[""]);
   else if (!(screenVideoEl && screenVideoEl.srcObject)) setScreenStatus("Waiting for the speaker's screen…", true);
   else describeScreen();
-  // Control was taken but the link dropped (new connection = no control on the
-  // speaker's side): ask for it again now the screen is back, so it resumes.
   if (on && controlWanted && controlState !== "on") requestControl();
 }
 
-// One picture card per display of the speaker's (none with one display).
 function renderDisplayButtons(container) {
   if (!container) return;
   container.hidden = remoteDisplays.length < 2;
@@ -7263,8 +6758,6 @@ function renderScreenDisplays() {
   syncScreenViewer();
   syncThumbPolling();
 }
-// The pictures come from the speaker, every few seconds while a picker is on
-// screen (the preview shown, or the pop-out window open).
 let thumbTimer = null;
 function requestRemoteThumbs() {
   try { window.api.sendSignaling({ type: "screen-thumbs-request" }); } catch {}
@@ -7284,7 +6777,7 @@ function onRemoteThumbs(list) {
 function pickRemoteDisplay(id) {
   if (!id || id === remoteDisplay) return;
   window.api.sendSignaling({ type: "screen-select", display: id });
-  remoteDisplay = id; // the speaker confirms with a "screen" message
+  remoteDisplay = id;
   renderScreenDisplays();
   if (screenHasVideo) describeScreen();
 }
@@ -7299,10 +6792,6 @@ if (screenToggleBtn) screenToggleBtn.addEventListener("click", () => {
 if (screenPopBtn) screenPopBtn.addEventListener("click", () => openScreenViewer());
 if (screenStageEl) screenStageEl.addEventListener("dblclick", () => openScreenViewer());
 
-// ── The pop-out window ──
-// Opened with window.open, so it runs in this page's process and plays the
-// same MediaStream; main.js gives it a normal title bar and remembers where
-// it was. Built from here: it has no script of its own.
 let screenViewer = null;
 const VIEWER_CSS = `
   [hidden] { display: none !important; }
@@ -7412,7 +6901,6 @@ function openScreenViewer() {
     t.textContent = "Captured, sent to the question"; setTimeout(() => { if (t.textContent === "Captured, sent to the question") t.textContent = was; }, 1500);
   });
   d.getElementById("full").addEventListener("click", toggleFull);
-  // While controlling, a double-click is the speaker's (F11 still toggles full screen).
   stage.addEventListener("dblclick", () => { if (controlState !== "on") toggleFull(); });
   d.addEventListener("keydown", (e) => { if (e.key === "F11") { e.preventDefault(); toggleFull(); } });
   d.getElementById("ctl").addEventListener("click", () => {
@@ -7422,7 +6910,6 @@ function openScreenViewer() {
   wireViewerControl(w, d, stage, v);
   w.addEventListener("pagehide", () => {
     if (screenViewer === w) screenViewer = null;
-    // No window to control from: control ends.
     if (controlState !== "off") releaseControl();
     setTimeout(syncThumbPolling, 0);
   });
@@ -7462,7 +6949,6 @@ function syncScreenViewer() {
   stage.classList.toggle("controlling", controlState === "on");
   const hint = d.getElementById("ctlHint");
   if (controlState === "on" && controlBlocked) {
-    // Stays up for as long as the input is refused.
     hint.textContent = controlBlocked + " has taken the mouse and keyboard there: your input is not getting through";
     hint.classList.add("show");
   } else if (controlState === "on" && (!was || hint.dataset.blocked)) {
@@ -7472,13 +6958,8 @@ function syncScreenViewer() {
   }
   hint.dataset.blocked = controlState === "on" && controlBlocked ? "1" : "";
 }
-// ── Remote control, supporter side ──────────────────────────────────────────
-// "Take control" asks the speaker; their Ace shows Allow / Deny. Once allowed,
-// the mouse and keyboard over the picture in the screen window work on the
-// speaker's computer (main.js controlInput turns the picture's 0..1 spots into
-// pixels on the shared display). Either side can end it at any time.
-let controlState = "off"; // off | asked | on
-let controlWanted = false; // the supporter wants control (kept across a drop, so it resumes on reconnect)
+let controlState = "off";
+let controlWanted = false;
 function setControlState(st, reason, quiet) {
   const prev = controlState;
   controlState = st === "on" || st === "asked" ? st : "off";
@@ -7491,9 +6972,6 @@ function setControlState(st, reason, quiet) {
   }
   syncScreenViewer();
 }
-// The speaker's computer says a program there (a virtual machine window) has
-// taken the mouse and keyboard and refuses this input: say so, in the screen
-// window too, until it obeys again.
 let controlBlocked = "";
 function setControlBlocked(program) {
   const was = controlBlocked;
@@ -7516,19 +6994,16 @@ function releaseControl() {
   if (window.api.sendSignaling) window.api.sendSignaling({ type: "control-release" });
   setControlState("off", "", true);
 }
-// Alt+C on the supporter's side: take control, or release it if already on.
-// Opens the screen window first so there is somewhere to drive from.
 if (window.api.onSupporterToggleControl) window.api.onSupporterToggleControl(() => {
   if (!netCfg || netCfg.role !== "supporter") return;
   if (controlState === "on") { releaseControl(); return; }
   if (!viewerIsOpen()) openScreenViewer();
   requestControl();
 });
-// The mouse and keyboard in the screen window, while control is on.
 function wireViewerControl(w, d, stage, v) {
   const on = () => controlState === "on" && screenHasVideo;
   const isMac = /Mac/i.test(navigator.platform || "");
-  const sentKeys = new Set(); // keys sent as key-down, owed a key-up
+  const sentKeys = new Set();
   const buttonsDown = new Set();
   let queue = [];
   let timer = 0;
@@ -7542,14 +7017,12 @@ function wireViewerControl(w, d, stage, v) {
     queue = [];
     try { window.api.sendSignaling({ type: "ci", ev }); } catch {}
   };
-  const soon = () => { if (!timer) timer = w.setTimeout(flush, 16); }; // about 60 a second
+  const soon = () => { if (!timer) timer = w.setTimeout(flush, 16); };
   const push = (e, now) => {
     if (move) { queue.push(["m", move[0], move[1]]); move = null; }
     queue.push(e);
     if (now) { if (timer) { w.clearTimeout(timer); timer = 0; } flush(); } else soon();
   };
-  // A spot on the speaker's screen, 0..1 across and down, from where the
-  // picture is drawn inside the video element (letterboxed in Fit).
   const spot = (e) => {
     const vw = v.videoWidth, vh = v.videoHeight;
     if (!vw || !vh) return null;
@@ -7598,12 +7071,11 @@ function wireViewerControl(w, d, stage, v) {
   stage.addEventListener("wheel", (e) => {
     if (!on()) return;
     e.preventDefault();
-    const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1.2; // 120 = one notch
+    const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1.2;
     push(["w", Math.round(-e.deltaX * unit), Math.round(-e.deltaY * unit)]);
   }, { passive: false });
   const codeOf = (e) => {
     let c = e.code || "";
-    // A Mac's Command does what Ctrl does on the speaker's Windows.
     if (isMac) c = c.replace(/^Meta(Left|Right)$/, "Control$1");
     return c;
   };
@@ -7612,9 +7084,6 @@ function wireViewerControl(w, d, stage, v) {
     e.preventDefault();
     e.stopPropagation();
     const code = codeOf(e);
-    // Every key goes as a key event (the speaker turns it into a scan code), so
-    // it reaches VM guests, terminals and games that ignore Unicode injection.
-    // Only a character with no physical key (IME / compose) falls back to text.
     if (code) {
       sentKeys.add(code);
       push(["k", code, 1], true);
@@ -7629,7 +7098,6 @@ function wireViewerControl(w, d, stage, v) {
     sentKeys.delete(code);
     push(["k", code, 0], true);
   }, true);
-  // Keys or buttons held while the window loses focus would stay down.
   w.addEventListener("blur", letGo);
 }
 
@@ -7639,7 +7107,6 @@ function closeScreenViewer() {
 }
 window.addEventListener("beforeunload", closeScreenViewer);
 
-// ── Remote control, speaker side: the banner ────────────────────────────────
 const controlBanner = document.getElementById("controlBanner");
 let speakerControlState = "off";
 function showControlBanner(v) {
@@ -7665,11 +7132,6 @@ if (controlBanner) {
   document.getElementById("controlStopBtn").addEventListener("click", () => window.api.controlStop());
 }
 
-// ── Supporter mode ──────────────────────────────────────────────────────────
-// The welcome screen's "Join as supporter" opens the join screen (the IP
-// address from the speaker's headset panel). Once let in, the window shows the
-// notes chat with the mic and volume controls; End leaves. On the speaker's
-// side the headset button in the title bar shows the IP address.
 const joinOverlayEl = document.getElementById("joinOverlay");
 const joinAddressEl = document.getElementById("joinAddress");
 const joinStatusEl = document.getElementById("joinStatus");
@@ -7680,19 +7142,17 @@ const joinPasswordBlockEl = document.getElementById("joinPasswordBlock");
 const joinModeSegEl = document.getElementById("joinModeSeg");
 const joinPaneInternetEl = document.getElementById("joinPaneInternet");
 const joinPaneLanEl = document.getElementById("joinPaneLan");
-let joinNeedsPassword = false;  // no saved support password: the box is shown
-let joinMode = "internet";      // "internet" | "lan"
-let joinSessions = [];          // live sessions on ace2me.com
-let joinSelected = "";          // the one picked
+let joinNeedsPassword = false;
+let joinMode = "internet";
+let joinSessions = [];
+let joinSelected = "";
 let joinSessionsTimer = null;
 const supporterBarDot = document.getElementById("supporterBarDot");
 const supporterBarText = document.getElementById("supporterBarText");
 const supporterVolumeEl = document.getElementById("supporterVolume");
-let joinPending = null;      // { address, timer } while waiting to be let in
-let supporterAddress = "";   // the speaker's IP address, for display
+let joinPending = null;
+let supporterAddress = "";
 
-// The supporter types only the speaker's IP address; the port is always the
-// default (main adds it). A pasted "ip:port" keeps just the IP.
 const ipOnly = (a) => String(a || "").trim().replace(/:\d*$/, "");
 function isIpv4(s) {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
@@ -7705,10 +7165,6 @@ if (joinAddressEl)
     if (clean !== v) joinAddressEl.value = clean;
   });
 
-// Supporter mode on screen (the join screen, or the supporter's window): Ace
-// is then an ordinary window that takes focus, so its fields are typed into
-// the normal way (main.js, supporterUiActive). Read from the page itself, so
-// every way in and out of supporter mode is covered.
 let supporterUiOn = false;
 let supporterUiTimer = null;
 function syncSupporterUi() {
@@ -7741,11 +7197,9 @@ function joinReasonText(reason, address) {
   if (reason === "unreachable")
     return `Can't reach ${address || "that address"}. Check the address, that both computers are on the same network, and that their call is started in Ace.`;
   if (JOIN_REASONS[reason]) return JOIN_REASONS[reason];
-  // a sentence from ace2me.com (e.g. it cannot be reached) is shown as it is
   return /\s/.test(String(reason || "")) ? String(reason) : JOIN_REASONS.refused;
 }
 
-// ── Online sessions (ace2me.com) ──
 function sessionAge(iso) {
   const t = Date.parse(iso || "");
   if (!t) return "";
@@ -7803,10 +7257,6 @@ function setJoinStatus(text, kind) {
   joinStatusEl.className = "join-status" + (kind ? " " + kind : "");
 }
 
-// The support password box: shown only while no password is saved — the
-// first join, or after the administrator changed it ("This password was
-// reset. Contact admin."). It goes with Connect; once a join takes it, Ace
-// keeps it and later joins don't ask.
 function showJoinPassword(on, message) {
   joinNeedsPassword = !!on;
   if (joinPasswordBlockEl) joinPasswordBlockEl.hidden = !on;
@@ -7816,7 +7266,6 @@ function showJoinPassword(on, message) {
   }
   if (message) setJoinStatus(message, "err");
 }
-// Over the internet (sessions on ace2me.com) or on the same network.
 function setJoinMode(mode) {
   joinMode = mode === "lan" ? "lan" : "internet";
   if (joinModeSegEl) joinModeSegEl.querySelectorAll("button[data-join-mode]").forEach((b) => {
@@ -7840,21 +7289,17 @@ async function showJoin(message) {
   if (joinConnectBtn) joinConnectBtn.disabled = false;
   setJoinStatus(message || "", message ? "err" : "");
   setJoinMode(joinMode);
-  // Only "is a password saved?" — local, no network, so nothing to wait for.
   const r = await (window.api.supportStatus ? window.api.supportStatus() : Promise.resolve({ saved: false })).catch(() => ({ saved: false }));
   if (!joinOverlayEl || joinOverlayEl.hidden) return;
   showJoinPassword(!(r && r.saved));
 }
 
-// The password typed for this join ('' = use the saved one). Missing when the
-// box is shown: say so and return null.
 function joinPasswordForConnect() {
   if (!joinNeedsPassword) return "";
   const password = joinPasswordEl ? joinPasswordEl.value : "";
   if (!password) { setJoinStatus("Enter the support password.", "err"); joinPasswordEl && joinPasswordEl.focus(); return null; }
   return password;
 }
-// A join refused over the password: the box (again), with why.
 function joinPasswordRefused(reason) {
   showJoinPassword(true, joinReasonText(reason));
 }
@@ -7866,7 +7311,6 @@ function clearJoinPending() {
   if (joinConnectBtn) joinConnectBtn.disabled = false;
 }
 
-// Connect (internet / LAN), with the password when none is saved yet.
 let joinStarting = false;
 async function startJoin() {
   if (joinPending || joinStarting) return;
@@ -7912,7 +7356,6 @@ async function startJoinOnline() {
   if (password === null) return;
   netCfg = { ...(netCfg || {}), role: "supporter" };
   teardownPeers();
-  // The join itself checks the password on ace2me.com: one call, no extra wait.
   const r = await window.api.joinOnline({ sessionId: session.id, label: session.label, password }).catch((e) => ({ ok: false, error: e.message }));
   if (!r || !r.ok) {
     if (r && JOIN_PASSWORD_REASONS.has(r.reason)) { joinPasswordRefused(r.reason); return; }
@@ -7934,7 +7377,6 @@ async function startJoinOnline() {
   try { netCfg = await window.api.getNetworkConfig(); } catch {}
 }
 
-// The speaker let us in: switch to the supporter screen.
 function supporterAdmittedUi() {
   if (!netCfg || netCfg.role !== "supporter") return;
   const wasJoining = !!joinPending;
@@ -7998,7 +7440,6 @@ async function leaveSupporterView(message) {
   else showModeSelect();
 }
 
-// Dropped, refused or ended while on the supporter screen: back to joining.
 function supporterLostConnection(message) {
   if (!document.body.classList.contains("role-supporter")) return;
   leaveSupporterView(message);
@@ -8022,8 +7463,6 @@ if (window.api.onJoinRejected)
       setJoinStatus(joinReasonText(reason, addr), "err");
       return;
     }
-    // A saved password found changed after the attempt already ended (e.g.
-    // "can't reach" came first): on the join screen, ask for it now.
     if (JOIN_PASSWORD_REASONS.has(reason) && joinOverlayEl && !joinOverlayEl.hidden && !document.body.classList.contains("role-supporter")) {
       joinPasswordRefused(reason);
       return;
@@ -8073,7 +7512,6 @@ if (joinModeSegEl)
 const joinRefreshBtn = document.getElementById("joinRefreshBtn");
 if (joinRefreshBtn) joinRefreshBtn.addEventListener("click", () => loadJoinSessions());
 
-// Speaker: the headset button and its panel.
 const supporterInviteBtn = document.getElementById("supporterInviteBtn");
 const supporterPanel = document.getElementById("supporterPanel");
 const supporterPanelAddr = document.getElementById("supporterPanelAddr");
@@ -8089,9 +7527,6 @@ async function refreshSupporterInvite(status) {
   const sup = (inv.supporters || [])[0];
   if (supporterInviteBtn) supporterInviteBtn.classList.toggle("connected", !!sup);
   if (!supporterPanel || supporterPanel.hidden) return;
-  // The real network address first; VPN and virtual adapters are listed
-  // below it, for a supporter who is on the same VPN. Only the IP: the
-  // supporter's Ace always uses the default port.
   const all = (inv.addresses || []).map((a) => a.address);
   const onlineEl = document.getElementById("supporterPanelOnline");
   if (onlineEl) {
@@ -8133,11 +7568,6 @@ if (supporterPanelKick)
     refreshSupporterInvite();
   });
 
-// ── Supporter mode: their answer panel, live ───────────────────────────────
-// Speaker side: every change in the answer panel (a transcript bubble growing,
-// an answer streaming in) is sent as the changed bubble's HTML, at most every
-// 16 ms, plus the whole panel when a supporter is let in. The supporter shows
-// the bubbles as they are; it runs nothing of its own.
 var mirrorState = { active: false, ids: new WeakMap(), next: 1, dirty: new Set(), removed: [], timer: null, observer: null };
 function mirrorIdOf(el) {
   let id = mirrorState.ids.get(el);
@@ -8208,7 +7638,6 @@ function mirrorStop() {
   mirrorState.removed = [];
 }
 
-// Speaker side: the supporter pressed "Send to the AI".
 if (window.api.onRemoteSubmit)
   window.api.onRemoteSubmit((req) => {
     const connId = req && req.connId;
@@ -8242,8 +7671,6 @@ if (window.api.onRemoteSubmit)
     window.api.remoteSubmitResult({ connId, ok, reason });
   });
 
-// Supporter side: show their bubbles. The HTML comes from the speaker's own
-// panel; scripts, event attributes and javascript: links are dropped anyway.
 const mirroredEls = new Map();
 function sanitizeMirrorHtml(html) {
   const t = document.createElement("template");
@@ -8273,8 +7700,6 @@ function applyMirror(msg) {
   ensureSpacer();
   if (msg.mode && ["ANSWER", "CODE", "DIAGRAM", "PROJECT"].includes(msg.mode) && msg.mode !== manualMode) setManualMode(msg.mode);
   if (msg.reset) clearMirroredTurns();
-  // Each change replaces a whole bubble; the panel stays where the reader has
-  // it (on their screen the text only grows in place, nothing moves).
   const keepTop = answerHistory.scrollTop;
   let newAnswer = null, meetTouched = null;
   for (const op of msg.ops || []) {
@@ -8310,8 +7735,6 @@ function applyMirror(msg) {
     return;
   }
   if (Math.abs(answerHistory.scrollTop - keepTop) >= 1) setAnswerScroll(keepTop);
-  // The same scrolling as on their screen: a new answer opens at its start,
-  // the live transcript keeps its newest words in view.
   if (newAnswer) {
     landOnNewAnswer(newAnswer);
   } else if (meetTouched && meetTouched === lastTurnEl()) {
@@ -8320,10 +7743,6 @@ function applyMirror(msg) {
 }
 if (window.api.onMirrorIn) window.api.onMirrorIn((msg) => applyMirror(msg));
 
-// Supporter side. The box under the answers asks their AI: what is typed is
-// answered as a question on their computer; empty, the AI answers what was
-// just said. Messages to them go in the chat column's own box. A picture
-// put in the AI box cannot go to their AI, so it goes to the chat.
 async function supporterAskAI() {
   const text = composerInput ? composerInput.value.trim() : "";
   const sent = await window.api.remoteSubmit(manualMode, text).catch(() => false);
@@ -8373,18 +7792,11 @@ function supporterComposerUi(on) {
     getAnswerBtn.title = composerDefaults.title;
     getAnswerBtn.innerHTML = composerDefaults.html;
     if (chatInputEl) chatInputEl.placeholder = composerDefaults.chat;
-    // The interviewer's own hint (syncProjectMode keeps it while not a supporter).
     composerInput.placeholder = "Your question (from your knowledge base)…";
     syncSendEnabled();
   }
 }
 
-// ── The chat column ─────────────────────────────────────────────────────────
-// Both sides: when a supporter joins, the window grows to the right by a
-// "Private chat" column. The supporter types in the composer (Enter); the
-// interviewer has a message box in the column, and can close the column.
-// Runs from the start screen while the app is still loading, so it reads
-// nothing declared further down (netCfg, chatMainEl).
 function closeSidePane() {
   const was = document.body.classList.contains("side-pane-open");
   document.body.classList.remove("side-pane-open");
@@ -8402,7 +7814,6 @@ function openSpeakerChatPane(status) {
   }
   if (status) {
     chatSetStatus(status);
-    // The column's header now says who is connected.
     const panel = document.getElementById("supporterPanel");
     if (panel) panel.hidden = true;
   }
@@ -8416,11 +7827,9 @@ if (window.api.onSupporterChatIn)
   });
 const chatPaneCloseBtn = document.getElementById("chatPaneClose");
 if (chatPaneCloseBtn) chatPaneCloseBtn.addEventListener("click", () => closeSidePane());
-// A new session starts with an empty chat.
 const _hideSetupForChat = hideSetup;
 hideSetup = function () { chatClearAll(); return _hideSetupForChat.apply(this, arguments); };
 
-// Supporter: mute or unmute the call sound.
 var supporterSoundMuted = false;
 const supporterSoundBtn = document.getElementById("supporterSoundBtn");
 function setSupporterSound(muted) {

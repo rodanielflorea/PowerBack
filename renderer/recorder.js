@@ -1,25 +1,14 @@
-// Session screen recorder: captures the screen with system audio + microphone
-// mixed into one track, as a .webm. Auto-started with transcription. Each 2 s
-// piece is written to disk as it is produced, so stopping costs nothing and a
-// crash keeps the video so far; End moves the file into the session's folder.
-// Loaded after renderer.js, which fans macOS system-audio PCM to
-// window.__macRecSub.
 (function () {
   const IS_MAC = /Mac/i.test(navigator.platform || "");
-  let rec = null;          // MediaRecorder
-  let recId = null;        // main's id for the file being written
+  let rec = null;
+  let recId = null;
   let writes = Promise.resolve();
-  let ctx = null;          // AudioContext for mixing
-  let tracks = [];         // every track/stream to stop at the end
+  let ctx = null;
+  let tracks = [];
   let active = false;
   let levelTimer = null;
   const log = (m, k) => { try { window.__recLog ? window.__recLog(m, k) : console.log("[rec]", m); } catch {} };
 
-  // What the recording costs. Encoding the screen is the heaviest thing Ace
-  // does in a call, so it is kept light enough for low-end laptops: 15 fps
-  // (a meeting needs no more), at most 1920x1080 (a 4K screen is scaled down,
-  // not encoded at four times the work), and VP8, which encodes at a fraction
-  // of VP9's CPU. window.__recTune overrides these (measurements only).
   const TUNE = () => ({ fps: 15, maxW: 1920, maxH: 1080, bps: 3000000, codecs: ["vp8,opus", "vp8", "vp9,opus"], ...(window.__recTune || {}) });
 
   function pickMime() {
@@ -29,12 +18,6 @@
   }
 
   async function getScreenVideoTrack() {
-    // Take the video through getDisplayMedia (main answers it with the same
-    // screen). A chromeMediaSource "desktop" capture of a screen is shared with
-    // every other one of that screen, and the speaker-name watcher holds one at
-    // 4 fps, which held recordings to 4 fps too. getDisplayMedia gets a
-    // capturer of its own (measured: 29 fps beside the watcher's 4 on Windows;
-    // 15 against 4 on macOS, where the recording was close to a still picture).
     if (navigator.mediaDevices.getDisplayMedia) {
       try {
         const T = TUNE();
@@ -62,9 +45,6 @@
     return steady(s.getVideoTracks()[0]);
   }
 
-  // macOS sends a frame only when the screen changes: a still screen gave the
-  // recording no frames, and so no keyframes, for minutes (no seeking there).
-  // The last picture is repeated at least once a second.
   function steady(vt) {
     if (!IS_MAC || !vt || !window.steadyVideoTrack) return vt;
     const st = window.steadyVideoTrack(vt, { idleMs: 1000 });
@@ -73,7 +53,7 @@
   }
 
   let mixDest = null;
-  let sysTap = null;       // analyser on the system audio, to match the mic to it
+  let sysTap = null;
   let micTap = null;
   let micGain = null;
 
@@ -87,7 +67,6 @@
   async function addSystemAudio(cfg) {
     if (cfg.captureSystem === false) return;
     if (IS_MAC) {
-      // macOS 12 and older: transcription found a loopback device (BlackHole).
       if (window.__macLoopbackStream) {
         try {
           const src = ctx.createMediaStreamSource(window.__macLoopbackStream);
@@ -97,11 +76,8 @@
         } catch (e) { log("recording system audio (loopback device) failed: " + e.message, "err"); }
         return;
       }
-      // The transcription pipeline already runs the helper; tap its PCM feed.
       try {
         await ctx.audioWorklet.addModule("pcm-feed-worklet.js");
-        // The helper's PCM is 16 kHz; this context runs at the device rate (the
-        // worklet resamples, or the call would play three times too fast).
         const feed = new AudioWorkletNode(ctx, "pcm-feed", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { inRate: 16000 } });
         feed.connect(mixDest);
         sysTap = tap(feed);
@@ -110,7 +86,6 @@
       } catch (e) { log("recording system audio (mac) failed: " + e.message, "err"); }
       return;
     }
-    // Windows: WASAPI loopback via desktop capture (audio only track).
     try {
       const id = await window.api.getDesktopSourceId();
       const s = await navigator.mediaDevices.getUserMedia({
@@ -129,8 +104,6 @@
     } catch (e) { log("recording system audio (loopback) unavailable: " + e.message); }
   }
 
-  // The microphone is always part of the recording, whatever is chosen for
-  // transcription: the video is the record of both sides of the meeting.
   async function addMicAudio(cfg) {
     try {
       if (window.api.getMicPermission) {
@@ -143,13 +116,12 @@
       try { s = await navigator.mediaDevices.getUserMedia({ audio, video: false }); }
       catch (e) {
         if (!cfg.micDeviceId) throw e;
-        s = await navigator.mediaDevices.getUserMedia({ audio: base, video: false }); // the saved device is gone
+        s = await navigator.mediaDevices.getUserMedia({ audio: base, video: false });
       }
       tracks.push(s);
       const src = ctx.createMediaStreamSource(s);
       micGain = ctx.createGain();
       micGain.gain.value = 2;
-      // The limiter keeps a raised voice from clipping once the gain is up.
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -6; limiter.knee.value = 6; limiter.ratio.value = 12;
       limiter.attack.value = 0.003; limiter.release.value = 0.25;
@@ -162,15 +134,12 @@
     }
   }
 
-  // Keep the microphone as loud as the meeting audio. Each side's speech level
-  // is followed while that side is talking (silence is not counted), and the
-  // mic gain moves slowly toward the ratio of the two.
   function startLevelMatch() {
     if (!micTap || !micGain) return;
     const buf = new Float32Array(2048);
     const rms = (a) => { a.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i]; return Math.sqrt(s / buf.length); };
-    const FLOOR = 0.006;               // below this is room noise, not speech
-    const TARGET = 0.08;               // used until the meeting side has spoken
+    const FLOOR = 0.006;
+    const TARGET = 0.08;
     let mic = 0, sys = 0;
     levelTimer = setInterval(() => {
       if (!ctx || !micGain) return;
@@ -188,11 +157,10 @@
     if (active) return;
     let cfg = {};
     try { cfg = (await window.api.getTranscriptionConfig()) || {}; } catch {}
-    if (!force && cfg.recordSession === false) return; // auto-record off; manual click still records
+    if (!force && cfg.recordSession === false) return;
     active = true;
     tracks = [];
     try {
-      // No screen (permission missing): still keep the meeting's audio.
       let videoTrack = null;
       try { videoTrack = await getScreenVideoTrack(); }
       catch (e) {
@@ -213,19 +181,12 @@
       recId = begun.id;
       const id = recId;
       writes = Promise.resolve();
-      // Chromium's default is about 2.5 Mbps, which blurs small on-screen text;
-      // 3 Mbps at 15 fps keeps each frame as sharp (still screens cost little),
-      // up to about 1.4 GB an hour. A keyframe every 2 s: without it the
-      // encoder (in software on a Mac) can go minutes without one, and a player
-      // can then neither start at a clicked point nor show more than a frozen
-      // picture after it.
       const recOpts = videoTrack
         ? { mimeType: pickMime(), videoBitsPerSecond: TUNE().bps, audioBitsPerSecond: 128000, videoKeyFrameIntervalDuration: 2000 }
         : { mimeType: "audio/webm", audioBitsPerSecond: 128000 };
       rec = new MediaRecorder(new MediaStream(streamTracks), recOpts);
       rec.ondataavailable = (e) => {
         if (!e.data || !e.data.size) return;
-        // In order, one after another: the pieces only make a file in sequence.
         writes = writes.then(() => e.data.arrayBuffer()).then((b) => window.api.recChunk(id, b)).catch(() => {});
       };
       rec.start(2000);
@@ -252,8 +213,6 @@
     recId = null;
   }
 
-  // Close the file. It stays in the staging folder until End files it with
-  // the rest of the session.
   window.stopRecording = function stopRecording() {
     if (!active) return Promise.resolve();
     active = false;

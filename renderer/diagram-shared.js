@@ -1,13 +1,4 @@
-// Shared Markdown + Mermaid rendering used by BOTH the main answer panel
-// (renderer.js) and the sticky note (sticky.js), so diagrams and code blocks
-// look identical in both places. Loaded after marked.min.js + mermaid.min.js.
 
-// ── Init ──────────────────────────────────────────────────────────────────────
-// Only use themeVariables keys that exist in v11 'base'; invalid keys silently
-// corrupt the config and make render() throw.
-// Mermaid (3.3 MB) is loaded the first time an answer has a diagram, not at
-// every start: most sessions never draw one, and parsing it costs every
-// window memory and start-up time.
 var __mermaidReady = null;
 function ensureMermaid() {
   if (__mermaidReady) return __mermaidReady;
@@ -68,9 +59,6 @@ function sanitizeMermaid(code) {
     .replace(/(style\s+\w+\s+[^;\n]*),\s*color:[^,;\n]*/gi, '$1')
     .split('\n').map(function (l) { return l.trimEnd(); }).join('\n');
 
-  // Fix "Setting X as parent of X would create a cycle": a subgraph sharing its
-  // id with a node makes that node its own parent. Rename such a subgraph to a
-  // unique synthetic id while preserving its displayed title.
   var lines = code.split('\n');
   var sgCounter = 0;
   var codeNoLabels = code.replace(/\[[^\]]*\]/g, '').replace(/\([^)]*\)/g, '').replace(/\{[^}]*\}/g, '');
@@ -84,7 +72,6 @@ function sanitizeMermaid(code) {
   return lines.join('\n');
 }
 
-// ── Diagram contrast ──────────────────────────────────────────────────────────
 function parseFillColor(el) {
   var fill = el.getAttribute('fill') || (el.style && el.style.fill) || getComputedStyle(el).fill || '';
   return fill.trim();
@@ -172,9 +159,6 @@ function applyDiagramContrast(svgEl) {
   });
 }
 
-// Render markdown text (with ```mermaid blocks) into `el`. After each diagram's
-// SVG is ready, the optional onDiagram(svgEl, placeholderEl) callback runs —
-// the answer panel uses it to wire click-to-zoom; the sticky leaves it off.
 function renderDiagramsMarkdown(el, onDiagram) {
   const raw = el.textContent || '';
   const diagrams = [];

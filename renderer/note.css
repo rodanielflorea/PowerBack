@@ -1,5 +1,3 @@
-/* A code or diagram note (note.html). Same colors as the app (theme.js sets
-   <html data-theme>); the window itself takes the main window's transparency. */
 :root {
   --bg: #0f1116;
   --bar: #181b23;
@@ -11,7 +9,6 @@
   --code-bg: #14171e;
   --gutter: #5b6273;
   --sel: rgba(124,108,255,.35);
-  /* Code colors (VS Code "Dark+") */
   --hl-k: #c586c0; --hl-l: #569cd6; --hl-s: #ce9178; --hl-c: #6a9955; --hl-n: #b5cea8;
   --hl-f: #dcdcaa; --hl-t: #4ec9b0; --hl-d: #9cdcfe; --hl-plain: #d4d4d4;
   color-scheme: dark;
@@ -27,7 +24,6 @@
   --code-bg: #ffffff;
   --gutter: #9a98ab;
   --sel: rgba(91,76,240,.22);
-  /* Code colors (VS Code "Light+") */
   --hl-k: #af00db; --hl-l: #0000ff; --hl-s: #a31515; --hl-c: #008000; --hl-n: #098658;
   --hl-f: #795e26; --hl-t: #267f99; --hl-d: #001080; --hl-plain: #1f1f1f;
   color-scheme: light;
@@ -43,7 +39,6 @@ html, body {
 body { display: flex; flex-direction: column; border: 1px solid var(--border); }
 ::selection { background: var(--sel); }
 
-/* Top bar and bottom strip: both move the note (note.js). */
 .note-drag { cursor: grab; user-select: none; touch-action: none; }
 .note-drag.dragging, body.dragging, body.dragging * { cursor: grabbing !important; }
 .note-bar {
@@ -83,7 +78,6 @@ body { display: flex; flex-direction: column; border: 1px solid var(--border); }
 
 .note-body { flex: 1; min-height: 0; overflow: auto; }
 
-/* ── Code ── */
 .note-code {
   display: flex; min-width: max-content;
   font: 13px/1.55 ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", monospace;
@@ -106,18 +100,15 @@ body { display: flex; flex-direction: column; border: 1px solid var(--border); }
 .hl-t { color: var(--hl-t); }
 .hl-d { color: var(--hl-d); }
 
-/* ── Diagram: fills the note, keeps its shape when the note is resized ── */
 .note-body.is-diagram { overflow: hidden; background: #ffffff; cursor: grab; }
 .note-diagram { width: 100%; height: 100%; padding: 12px; display: flex; align-items: center; justify-content: center; }
 .note-diagram svg { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; display: block; }
-/* The same diagram look as in the answer panel (style.css .mermaid-block) */
 .note-diagram svg text { font-size: 14px !important; font-family: system-ui, sans-serif !important; font-weight: 500; }
 .note-diagram svg .label { font-size: 14px !important; font-family: system-ui, sans-serif !important; }
 .note-diagram svg .edgePath path,
 .note-diagram svg .flowchart-link { stroke-width: 2px !important; }
 .note-diagram svg .cluster rect { fill: #f1f5f9 !important; stroke: #94a3b8 !important; stroke-width: 2px !important; }
 
-/* ── A whole answer (text with code and/or diagrams) ── */
 .note-answer { padding: 12px 14px; font-size: 13px; line-height: 1.55; }
 .note-answer p { margin: 0 0 8px; }
 .note-answer pre {

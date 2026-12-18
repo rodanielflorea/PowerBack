@@ -30,7 +30,6 @@
     <button class="btn tb-btn clickthrough-btn" id="clickThroughBtn" title="Toggle click-through (Alt+Q) — when on, mouse passes through this window">
       <i data-icon="pointer" class="ct-off"></i><i data-icon="pointer-through" class="ct-on"></i>
     </button>
-    <!-- The "To A" mic-mode pill is retired (supporters change their mic on their own screen); kept hidden for renderer bindings. -->
     <button class="btn mic-pill iv-btn" id="micPill" hidden>
       <span class="mic-pill-icon" id="micPillIcon">🔒</span><span class="mic-pill-label" id="micPillLabel">TO A</span>
     </button>
@@ -41,8 +40,6 @@
     <button class="btn win-btn" id="hideBtn" title="Hide (Ctrl+Alt+H)"><i data-icon="win-min" class="ico-thin"></i></button>
     <button class="btn win-btn win-close" id="quitBtn" title="Quit"><i data-icon="win-close" class="ico-thin"></i></button>
   </header>
-  <!-- Remote control (speaker): shown while the supporter is controlling the
-       screen, with Stop to take it back. -->
   <div class="control-banner" id="controlBanner" role="alert" aria-live="assertive" hidden>
     <span class="control-dot"></span>
     <span class="control-text" id="controlText"></span>
@@ -51,7 +48,6 @@
     </span>
   </div>
 
-  <!-- How see-through the window is: opened from the title bar's button. -->
   <div class="menu-pop opacity-pop" id="opacityPop" role="dialog" aria-label="See-through" hidden>
     <div class="opacity-head"><span>See-through</span><span id="opacityVal">100%</span></div>
     <div class="slider" id="slider" title="Drag to change how see-through the window is">
@@ -60,7 +56,6 @@
     <div class="opacity-hint">Or scroll over the button, or press <span class="kbd">Ctrl+Alt+[</span> and <span class="kbd">Ctrl+Alt+]</span>.</div>
   </div>
 
-  <!-- The record button's display menu (renderer.js fills it). -->
   <div class="menu-pop" id="recDisplayMenu" role="menu" hidden></div>
 
   <div class="supporter-panel" id="supporterPanel" hidden>
@@ -148,7 +143,6 @@
         </section>
 
         <section class="settings-section">
-          <!-- Deepgram is the only engine; kept as a hidden input for existing bindings. -->
           <input type="radio" name="engine" value="deepgram" id="engineDeepgram" checked hidden />
           <h3>Audio sources</h3>
           <p class="hint">Choose what Voice mode transcribes. Microphone is your voice: it goes to the saved transcript and marks the sentences of the answer you have read, never into the meeting bubbles. System audio is meeting or speaker output (Zoom, Teams, browser). The recording always has both. Changes apply the next time you start transcription.</p>
@@ -251,7 +245,6 @@
         </section>
       </div>
 
-      <!-- Hidden, no-nav panes kept so existing wiring keeps working; removed in cleanup. -->
       <div class="settings-tab" data-tab="general" hidden>
         <section class="settings-section">
           <div class="updater-row">
@@ -547,8 +540,6 @@
    </div>
   </section>
 
-  <!-- Stage 1: choose New vs Continue -->
-  <!-- Step 0: Welcome -->
   <section class="setup-overlay mode-select-overlay" id="modeSelectOverlay" hidden>
     <div class="setup-card mode-select-card">
       <div class="setup-topbar">
@@ -585,7 +576,6 @@
     </div>
   </section>
 
-  <!-- Supporter mode: join someone else's call -->
   <section class="setup-overlay" id="joinOverlay" hidden>
     <div class="setup-card">
       <div class="setup-topbar">
@@ -593,9 +583,6 @@
         <h2 class="setup-title">Join as supporter</h2>
         <button class="setup-gear-btn" id="joinSettingsBtn" title="Settings &amp; user guide"><i data-icon="settings"></i></button>
       </div>
-      <!-- Over the internet, or on the same network. The support password is
-           asked with the first join (and again only after the administrator
-           changes it on ace2me.com). -->
       <div class="join-step" id="joinStepMode">
         <div class="theme-seg join-mode-seg" id="joinModeSeg" role="radiogroup" aria-label="How to connect">
           <button type="button" data-join-mode="internet" role="radio">Internet</button>
@@ -627,7 +614,6 @@
     </div>
   </section>
 
-  <!-- Step 1: meeting type -->
   <section class="setup-overlay" id="stageOverlay" hidden>
     <div class="setup-card">
       <div class="setup-topbar">
@@ -693,7 +679,6 @@
     </div>
   </section>
 
-  <!-- Step 2: profile -->
   <section class="setup-overlay" id="profileOverlay" hidden>
     <div class="setup-card">
       <div class="setup-topbar">
@@ -724,7 +709,6 @@
           <label class="field-label" for="profileTimezone">Timezone</label>
           <select id="profileTimezone" class="profile-input profile-tz-select"></select>
         </div>
-        <!-- Shown for a new profile, or once a saved one is edited. -->
         <div class="profile-savebar" id="profileSaveBar" hidden>
           <span class="profile-savebar-text" id="profileSaveText"></span>
           <button type="button" class="modal-btn-secondary" id="profileRevertBtn">Undo</button>
@@ -738,7 +722,6 @@
     </div>
   </section>
 
-  <!-- Step 3: materials + salary, then start -->
   <section class="setup-overlay" id="setupOverlay" hidden>
     <div class="setup-card interview-setup">
       <div class="setup-topbar">
@@ -773,7 +756,6 @@
         </div>
       </div>
 
-      <!-- Role is always Speaker; kept as a hidden input for the existing start logic. -->
       <input type="radio" name="setupRoleV" value="speaker" id="setupRoleSpeakerV" checked hidden />
 
       <p class="setup-required" id="setupRequired" hidden></p>
@@ -784,7 +766,6 @@
     </div>
   </section>
 
-  <!-- Stage 1b: continue an existing session -->
   <section class="setup-overlay continue-overlay" id="continueOverlay" hidden>
     <div class="setup-card continue-card">
       <div class="setup-topbar">
@@ -828,7 +809,6 @@
     </div>
   </div>
 
-  <!-- A new version: asked at the start, never installed unasked. -->
   <div class="modal-overlay" id="updateModal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
       <div class="modal-header">
@@ -849,7 +829,6 @@
     </div>
   </div>
 
-  <!-- Share link for the session folder uploaded to gofile.io when the session ends. -->
   <div class="modal-overlay link-card" id="uploadModal" hidden>
     <div class="modal-card">
       <div class="modal-header">
@@ -1007,7 +986,6 @@
     </div>
   </div>
 
-  <!-- Full-window zoom/pan viewer for diagrams -->
   <div class="diagram-overlay" id="diagramOverlay" hidden>
     <div class="diagram-overlay-toolbar">
       <button class="diagram-ov-btn" id="diagramZoomOut" title="Zoom out"><i data-icon="zoom-out"></i></button>
@@ -1028,7 +1006,6 @@
   <script src="lib/marked.min.js"></script>
   <script src="diagram-shared.js"></script>
   <script src="tooltip.js"></script>
-  <!-- Session history: pick a saved interview to resume -->
   <section class="settings-overlay" id="historyOverlay" hidden>
    <div class="settings-modal" role="dialog" aria-modal="true" aria-label="Session history">
     <div class="settings-header">
@@ -1051,7 +1028,6 @@
    </div>
   </section>
 
-  <!-- First-run tour (renderer/tour.js) -->
   <div id="tour" hidden>
     <div class="tour-spot"></div>
     <div class="tour-card">

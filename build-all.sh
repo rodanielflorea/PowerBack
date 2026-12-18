@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Build install packages for Windows, Linux and macOS.
-#
-# A single machine can only build its own OS natively (macOS packages need
-# Apple tooling, Windows-from-Linux needs wine), so the default mode runs the
-# GitHub Actions workflow (.github/workflows/build.yml), which builds all
-# three OSes in parallel on native runners, then downloads every installer
-# into dist/all-os/. Requires the GitHub CLI: sudo apt install gh && gh auth login
-#
-#   ./build-all.sh            # all 3 OSes via GitHub Actions -> dist/all-os/
-#   ./build-all.sh --local    # only what THIS machine can build -> dist/
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -56,8 +46,6 @@ fi
 sleep 6
 RUN_ID=$(gh run list --workflow=build.yml --branch "$BRANCH" --limit 1 --json databaseId -q '.[0].databaseId')
 echo ">> Waiting for run $RUN_ID (Windows + Linux + macOS build in parallel, ~5-10 min)..."
-# Poll until the whole run is finished (every job, including the release
-# uploads) — never download while the installers are still being uploaded.
 while :; do
   STATUS=$(gh run view "$RUN_ID" --json status -q .status)
   [ "$STATUS" = "completed" ] && break
@@ -67,7 +55,6 @@ CONCLUSION=$(gh run view "$RUN_ID" --json conclusion -q .conclusion)
 [ "$CONCLUSION" = "success" ] || { echo "CI build $CONCLUSION — see: gh run view $RUN_ID --log-failed"; exit 1; }
 
 mkdir -p dist/all-os
-# Resumable, verified download of the release assets (survives network drops).
 if ! node scripts/download-release.js "v$(node -p "require('./package.json').version")" dist/all-os; then
   echo "!! Some installers could not be completed — run:  node scripts/download-release.js   to resume."
   exit 1

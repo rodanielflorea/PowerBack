@@ -1,6 +1,3 @@
-// Country → cities → IANA timezone, for the profile step. Picking a city
-// fills the timezone automatically; a city not in the list can still be typed.
-// Kept deliberately compact: major cities per country, remote-hiring markets first.
 window.GEO = [
   { c: 'United States', cities: [
     ['New York', 'America/New_York'], ['Boston', 'America/New_York'], ['Washington, DC', 'America/New_York'], ['Miami', 'America/New_York'], ['Atlanta', 'America/New_York'],

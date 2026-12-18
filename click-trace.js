@@ -1,17 +1,3 @@
-// Click tracing (Windows): finds out why a mouse press on an Ace window did
-// nothing. A small hidden PowerShell helper watches the left mouse button and,
-// on every press, reports where the pointer was, which window Windows would
-// give that press to, and which Ace window (if any) is at that spot together
-// with its window styles. main.js compares that with what the page actually
-// received and writes anything that does not add up to click-trace.log.
-//
-// One line from the helper per press:
-//   D|x|y|underHwnd|underPid|underProc|underClass|underEx|aceHwnd|aceEx|aceStyle|guiFlags|capture|moveSize|utcMs
-//   under*   the top-level window that gets the press (WindowFromPoint)
-//   ace*     the top-most visible window of this app containing the point (0: none)
-//   guiFlags GetGUIThreadInfo flags of the Ace window's thread
-//            (2: in a move/size loop, 4: menu open, 16: popup menu)
-//   capture  the window holding the mouse capture in that thread (0: none)
 const { spawn } = require('child_process');
 
 const CS = `
@@ -106,8 +92,6 @@ function parse(line) {
   if (p[0] !== 'D' || p.length < 14) return null;
   const n = (i) => Number(p[i]) || 0;
   return {
-    // When the press happened, by the helper's clock (same machine): the line
-    // itself can reach this process late.
     at: n(14) || Date.now(), x: n(1), y: n(2),
     under: n(3), underPid: n(4), underProc: p[5], underClass: p[6], underEx: n(7) >>> 0,
     ace: n(8), aceEx: n(9) >>> 0, aceStyle: n(10) >>> 0,
@@ -115,7 +99,6 @@ function parse(line) {
   };
 }
 
-// onDown(press): every left-button press, see parse(). log(text): helper notes.
 function createClickTrace(log, onDown) {
   let proc = null;
   function start() {

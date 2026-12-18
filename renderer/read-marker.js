@@ -1,34 +1,21 @@
-// Reading marker for the answer bubble. The user reads the answer aloud; when
-// they look away and back, the place is easy to lose. The answer is cut into
-// sense groups (the short phrases a speaker says in one breath: "In my last
-// role, / I led the data team / that moved our pipelines to GCP."). Each group
-// the microphone has heard is dimmed and the next one is marked, so the eye
-// lands where the voice stopped. A group only counts as read once its last
-// words are heard, so the marker never runs ahead of the voice. Clicking a
-// group moves the marker there by hand.
-//
-// The matching is pure (words in, position out) so it can be tested in Node.
 (function (root) {
-  const LOOKAHEAD = 3;      // groups ahead of the marker that may be matched (a skipped phrase)
-  const COVER = 0.6;        // share of a group's words that must be heard: people paraphrase, recognition slips
-  const MOVED_ON = 0.5;     // share heard before starting the next group also finishes this one
-  const SKIP = 5;           // words of a group that may be skipped between two heard ones
-  const MIN_WORDS = 5;      // shorter pieces join a neighbour
-  const MAX_WORDS = 14;     // longer groups are cut in two
-  const KEEP_WORDS = 80;    // heard words kept while waiting for a match
+  const LOOKAHEAD = 3;
+  const COVER = 0.6;
+  const MOVED_ON = 0.5;
+  const SKIP = 5;
+  const MIN_WORDS = 5;
+  const MAX_WORDS = 14;
+  const KEEP_WORDS = 80;
 
   function words(text) {
     return String(text || '').toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
   }
 
-  // Splits prose into sentences, keeping every character (spaces included) so
-  // the pieces can be put back in place of the text they came from.
   function splitSentences(text) {
     const out = [];
     const re = /[^.!?…]+(?:[.!?…]+["')\]]*|$)\s*/g;
     let m;
     while ((m = re.exec(text)) && m[0]) out.push(m[0]);
-    // "e.g." or "3.5" cut a sentence short: glue a piece with no words of its own to its neighbour.
     const glued = [];
     for (const s of out) {
       const prev = glued.length ? glued[glued.length - 1] : '';
@@ -39,13 +26,8 @@
     return glued;
   }
 
-  // Words that usually open a new phrase when said aloud.
   const OPENERS = /^\s+(?:and|but|so|because|which|while|since|although|though|instead|unless|whereas)\b/i;
 
-  // Splits prose into sense groups, keeping every character (spaces included)
-  // like splitSentences. A group ends at a sentence end, after , ; : or a dash,
-  // or before a linking word; tiny pieces join a neighbour and long ones are
-  // halved, so each group is a few words said in one breath.
   function splitGroups(text) {
     const out = [];
     for (const sentence of splitSentences(text)) {
@@ -68,21 +50,14 @@
         if (prev !== null && (words(prev).length < MIN_WORDS || words(piece).length < MIN_WORDS - 1)) merged[merged.length - 1] += piece;
         else merged.push(piece);
       }
-      // A short last piece reads better with the one before it.
       if (merged.length > 1 && words(merged[merged.length - 1]).length < MIN_WORDS) merged[merged.length - 2] += merged.pop();
       for (const g of merged) out.push(...halve(g));
     }
     return out;
   }
 
-  // Where a long group breaks naturally: after , ; : or a dash, or before a
-  // linking word or preposition.
   const BREAK_BEFORE = /^(?:and|but|so|because|which|while|since|although|though|instead|unless|whereas|with|without|for|to|in|on|at|by|from|into|after|before|until|when|where|who|that|if|then|or)\b/i;
 
-  // Cuts a group longer than MAX_WORDS in two, again and again until every
-  // piece fits. Prefers a natural break that leaves both halves at least
-  // MIN_WORDS long, the one nearest the middle; otherwise the space nearest
-  // the middle.
   function halve(g) {
     const n = words(g).length;
     if (n <= MAX_WORDS) return [g];
@@ -98,17 +73,13 @@
     return halve(g.slice(0, at)).concat(halve(g.slice(at)));
   }
 
-  // Numbers come back from speech recognition in any form ("2549", "twenty
-  // five forty nine", "25 49"), so they are neither required nor matched.
   const NUMBER_WORDS = new Set(('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen ' +
     'sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million ' +
     'billion percent point oh').split(' '));
   function isNumberish(w) { return /^\d/.test(w) || NUMBER_WORDS.has(w); }
 
-  // A rough stem, so "updated", "updates" and "updating" meet.
   function stem(w) { return w.length > 4 ? w.replace(/(?:ing|ed|es|s)$/, '') : w; }
 
-  // At most `max` single-letter edits apart (a slip in the recognition).
   function near(a, b, max) {
     if (Math.abs(a.length - b.length) > max) return false;
     let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -133,13 +104,8 @@
     return len >= 4 && near(x, y, len >= 8 ? 2 : 1);
   }
 
-  // The words of a group that are matched (numbers left out).
   function key(group) { return group.filter((w) => !isNumberish(w)); }
 
-  // How much of `group` (array of words) was heard, in order, in `heard`.
-  // Returns { n: words matched, end: index in heard after the last match,
-  // reached: index in group after the last matched word }. Numbers in `heard`
-  // are passed over.
   function cover(group, heard) {
     let j = 0, n = 0, end = 0;
     for (let i = 0; i < heard.length && j < group.length; i++) {
@@ -153,23 +119,15 @@
 
   function needed(len) { return len <= 2 ? len : Math.max(2, Math.ceil(len * COVER)); }
 
-  // Read: enough of its words, and the voice got to its end (the last word,
-  // or one of the last two in a group of 10 words or more).
   function isRead(len, c) {
     const tail = len >= 10 ? 2 : 1;
     return c.n >= needed(len) && c.reached >= len - tail + 1;
   }
 
-  // The voice has started the next group: two of its first three words heard.
   function started(next, heard) {
     return !!next && next.length > 0 && cover(next.slice(0, 3), heard).n >= Math.min(2, next.length);
   }
 
-  // groups: arrays of words; pos: first unread group; heard: words since the
-  // last match. Returns { pos, used } — the new position and how many heard
-  // words it consumed — or null when nothing new was read. A group also counts
-  // as read when half of it was heard and the voice has moved on into the
-  // next one (its last words were swallowed or misheard).
   function advance(groups, pos, heard) {
     const keys = groups.map(key);
     let best = null, from = 0;
@@ -193,10 +151,9 @@
   const api = { words, splitSentences, splitGroups, cover, advance, same };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
-  // ── DOM side ───────────────────────────────────────────────────────────────
-  let cur = null;           // { spans, sentences, pos }
-  let finals = [];          // heard words not yet matched
-  let interimUsed = 0;      // words of the running interim already matched
+  let cur = null;
+  let finals = [];
+  let interimUsed = 0;
 
   function paint() {
     if (!cur) return;
@@ -212,14 +169,6 @@
     paint();
   }
 
-  // ── The eye line ──
-  // While reading aloud the eye should stay at one height. The phrase to read
-  // next is kept on a line a fixed way down the answer panel (EYE of its
-  // height): when the voice finishes a line, the text moves up by that line
-  // and the next one arrives where the eye already is. The text only ever
-  // moves up, so the first lines of an answer are read where they stand until
-  // the reading reaches the eye line. Clicking a phrase puts the eye line
-  // where that phrase is: "I am looking here".
   const EYE_DEFAULT = 0.3;
   const EYE_MIN = 0.12, EYE_MAX = 0.7;
   let eye = EYE_DEFAULT;
@@ -231,7 +180,6 @@
     }
     return null;
   }
-  // The top of the line a phrase starts on (a phrase may wrap over two lines).
   function lineTop(el) {
     const rects = el.getClientRects();
     return (rects.length ? rects[0] : el.getBoundingClientRect()).top;
@@ -246,17 +194,12 @@
     if (!box) return;
     const c = box.getBoundingClientRect();
     const delta = lineTop(el) - (c.top + c.height * eye);
-    // Up only, and not for a hair's breadth (phrases on the same line).
     if (delta > 4) glideTo(box, box.scrollTop + delta);
   }
 
-  // The text drifts up slowly and evenly, like a teleprompter: a quick jump of
-  // a whole line is when the eye loses its place. One line takes about two
-  // thirds of a second, a longer move at most GLIDE_MAX_MS; a new target while
-  // it is moving carries on from where it is, without a stop or a jump.
   const GLIDE_MS_PER_PX = 28;
   const GLIDE_MIN_MS = 500, GLIDE_MAX_MS = 1400;
-  let glide = null; // { box, from, to, t0, ms, raf }
+  let glide = null;
   function glideTo(box, top) {
     const max = box.scrollHeight - box.clientHeight;
     const to = Math.max(0, Math.min(max, top));
@@ -268,10 +211,9 @@
     glide = g;
     const step = (now) => {
       if (glide !== g) return;
-      // The reader scrolled by hand meanwhile: their scroll wins.
       if (Math.abs(box.scrollTop - g.last) > 2) { glide = null; return; }
       const k = Math.min(1, (now - g.t0) / g.ms);
-      const eased = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // gentle start and stop
+      const eased = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       box.scrollTop = g.from + (g.to - g.from) * eased;
       g.last = box.scrollTop;
       if (k < 1) g.raf = requestAnimationFrame(step);
@@ -286,7 +228,6 @@
     eye = Math.max(EYE_MIN, Math.min(EYE_MAX, (lineTop(el) - c.top) / c.height));
   }
 
-  // Wrap the sense groups of a finished answer. Code, diagrams and tables are left alone.
   function attach(rootEl) {
     if (!rootEl) return;
     const SKIP = 'pre, code, svg, table, .mermaid-block, .listen-chip, .answer-code-actions, button';
@@ -296,7 +237,7 @@
     const nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
     const spans = [], sentences = [];
-    let open = null;        // a group that runs on into the next text node (bold or a link inside it)
+    let open = null;
     for (const node of nodes) {
       const frag = document.createDocumentFragment();
       const block = node.parentElement.closest('p, li, h1, h2, h3, h4, blockquote, div');
@@ -318,7 +259,7 @@
         const i = open.i;
         el.addEventListener('click', () => {
           if (!cur || cur.spans !== spans) return;
-          setEyeLineAt(el); // the eye is on the phrase that was clicked
+          setEyeLineAt(el);
           setPos(i + 1); finals = []; interimUsed = 0;
           keepEyeLine();
         });
@@ -331,13 +272,10 @@
     paint();
   }
 
-  // A piece cut off by a text-node edge (bold, a link) keeps going into the
-  // next node, unless it ends a phrase or is already long enough.
   function groupEnds(piece, w) {
     return /[.!?…,;:\u2014\u2013]["')\]]*\s*$/.test(piece) || w.length >= MIN_WORDS;
   }
 
-  // Words from the user's microphone: interim hypotheses and finals.
   function heard(text, isFinal) {
     const w = words(text);
     const fresh = w.slice(Math.min(interimUsed, w.length));

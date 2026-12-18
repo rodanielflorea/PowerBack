@@ -1,23 +1,3 @@
-// Ace for VS Code. Connects to the Ace desktop app over a local socket and
-// keeps it in step with the project: the file tree, the file being edited,
-// every edit as it happens, saves, and the git state. Ace does the explaining;
-// this side only reports.
-//
-// Wire format: one JSON object per line, both directions, over plain TCP
-// (no dependencies on either side). Ace listens; this side connects and
-// keeps retrying while Ace is not running.
-//
-//   -> hello      { client, version, workspace:{ name, root } }
-//   -> snapshot   { root, files:[{ path, size, language }], truncated }
-//   -> git        { branch, changed:[{ path, status }], diff, ahead, behind }
-//   -> active     { path, language, lineCount, cursor:{ line, character }, selection, text, from, to }
-//   -> edit       { path, language, version, changes:[{ start, end, text }], lineCount }
-//   -> save       { path, language, text | tooBig:true, lineCount }
-//   -> diagnostics{ path, items:[{ severity, line, message }] }
-//   -> file       { path, text | tooBig:true | missing:true }      (answer to a request)
-//   -> bye        {}
-//   <- request    { what:'file', path } | { what:'git' } | { what:'snapshot' }
-//   <- hello      { app, version }
 
 const vscode = require('vscode');
 const net = require('net');
@@ -25,12 +5,12 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 const CLIENT_VERSION = '0.1.0';
-const EDIT_FLUSH_MS = 300;        // edits are batched per file for this long
-const ACTIVE_FLUSH_MS = 400;      // cursor moves are reported at most this often
-const GIT_FLUSH_MS = 1500;        // git is read at most this often after a save
-const RETRY_MS = 3000;            // while Ace is not running
-const CONTEXT_LINES = 80;         // lines around the cursor sent with "active"
-const MAX_FILES = 4000;           // files listed in a snapshot
+const EDIT_FLUSH_MS = 300;
+const ACTIVE_FLUSH_MS = 400;
+const GIT_FLUSH_MS = 1500;
+const RETRY_MS = 3000;
+const CONTEXT_LINES = 80;
+const MAX_FILES = 4000;
 const MAX_DIFF_CHARS = 60000;
 
 let socket = null;
@@ -39,7 +19,7 @@ let retryTimer = null;
 let statusItem = null;
 let output = null;
 let disposables = [];
-const pendingEdits = new Map();   // path -> { timer, changes, doc }
+const pendingEdits = new Map();
 let activeTimer = null;
 let gitTimer = null;
 let buffered = '';
@@ -61,7 +41,6 @@ function excluded(relPath) {
   const pats = cfg().get('exclude') || [];
   return pats.some((g) => globMatch(g, relPath));
 }
-// A small glob: ** = any path, * = within one segment, ? = one char.
 function globMatch(glob, p) {
   const re = '^' + glob.replace(/[.+^${}()|[\]\\]/g, '\\$&')
     .replace(/\*\*\//g, '(?:.*/)?').replace(/\*\*/g, '.*').replace(/\*/g, '[^/]*').replace(/\?/g, '.') + '$';
@@ -69,7 +48,6 @@ function globMatch(glob, p) {
 }
 function tooBig(doc) { return Buffer.byteLength(doc.getText(), 'utf8') > (cfg().get('maxFileKB') || 200) * 1024; }
 
-// ── Connection ──────────────────────────────────────────────────────────────
 function connected() { return !!socket && !socket.destroyed && socket.writable; }
 
 function send(msg) {
@@ -134,7 +112,6 @@ function onMessage(msg) {
   if (msg.what === 'file' && typeof msg.path === 'string') { sendFile(msg.path); return; }
 }
 
-// ── What is sent ────────────────────────────────────────────────────────────
 async function sendSnapshot() {
   const root = workspaceRoot();
   if (!root || !connected()) return;
@@ -245,7 +222,6 @@ function sendDiagnostics(uris) {
   }
 }
 
-// ── Git ─────────────────────────────────────────────────────────────────────
 function scheduleGit() {
   if (gitTimer) return;
   gitTimer = setTimeout(() => { gitTimer = null; sendGit(); }, GIT_FLUSH_MS);
@@ -264,7 +240,6 @@ async function sendGit() {
   if (status === null) { send({ type: 'git', branch: '', changed: [], diff: '', noRepo: true }); return; }
   const lines = status.split('\n').filter(Boolean);
   let branch = '', ahead = 0, behind = 0;
-  // "## main...origin/main [ahead 1, behind 2]" / "## main" / "## No commits yet on main"
   const head = (lines.shift() || '').slice(3);
   branch = head.split(' ')[0].split('...')[0];
   if (/^No commits yet on /.test(head)) branch = head.replace(/^No commits yet on /, '');
@@ -272,7 +247,6 @@ async function sendGit() {
   ahead = a ? Number(a[1]) : 0; behind = b ? Number(b[1]) : 0;
   const changed = lines.slice(0, 500).map((l) => ({ status: l.slice(0, 2).trim() || '??', path: l.slice(3).replace(/^"|"$/g, '') })).filter((c) => !excluded(c.path));
   let diff = (await git(['diff', '--no-color', '--stat=120', '--patch', '--', '.'], root)) || '';
-  // New files are not in "git diff"; their text is added as a new-file patch.
   const untracked = changed.filter((c) => c.status === '??').map((c) => c.path);
   for (const u of untracked.slice(0, 20)) {
     if (u.endsWith('/')) continue;
@@ -290,7 +264,6 @@ async function sendGit() {
   send({ type: 'git', branch, ahead, behind, changed, diff, recentCommits: last.trim() });
 }
 
-// ── Status bar ──────────────────────────────────────────────────────────────
 function setStatus(state) {
   if (!statusItem) return;
   const show = cfg().get('showStatusBar') !== false;
@@ -307,7 +280,6 @@ function setStatus(state) {
   statusItem.show();
 }
 
-// ── Lifecycle ───────────────────────────────────────────────────────────────
 function activate(context) {
   output = vscode.window.createOutputChannel('Ace');
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 50);

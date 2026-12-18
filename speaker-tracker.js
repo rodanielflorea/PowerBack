@@ -1,28 +1,16 @@
-// Turns a stream of active-speaker detections into names for transcript lines.
-//
-// The app feeds it one observation per screen read: the highlighted tile (or
-// none), a PNG of that tile's name label and a coarse signature of the label.
-// It reads each label through readName (the answer model's vision in the app),
-// caches the name by tile position, and answers "who was highlighted during
-// this utterance" by majority over the observations in the utterance's time
-// window. Names come from the screen only: the framed tile, or the speaker
-// title of the live captions (observeCaption) when nobody is framed.
-//
-// Pure apart from the injected readName, so scripts/test-speaker-names.js runs
-// the same logic over recorded meetings.
 
-const KEEP_MS = 120000;     // observation history
-const REREAD_MS = 30000;    // re-read a cached position this often (tiles reshuffle)
-const CHANGED_REREAD_MS = 3000; // ...or this soon when the label looks different
-const SIG_CHANGED = 0.06;   // signature distance that means "another name" (same name stays under 0.04)
-const SLACK_MS = 400;       // screen reads and audio timestamps don't line up exactly
-const MAX_NAME = 80;        // characters; long names are kept whole
+const KEEP_MS = 120000;
+const REREAD_MS = 30000;
+const CHANGED_REREAD_MS = 3000;
+const SIG_CHANGED = 0.06;
+const SLACK_MS = 400;
+const MAX_NAME = 80;
 
 function createSpeakerTracker({ readName, isSelf = () => false, keepMs = KEEP_MS, signatureDistance = null }) {
-  const samples = [];              // { t, key } ; key null = nobody highlighted
-  const captions = [];             // { t, name } from the live captions' speaker title
-  const names = new Map();         // key -> { name, readAt, pending, sig }
-  const known = new Set();         // every full name seen, to complete shortened ones
+  const samples = [];
+  const captions = [];
+  const names = new Map();
+  const known = new Set();
 
   function keyOf(det) {
     const q = (v) => Math.round(v / 16);
@@ -30,8 +18,6 @@ function createSpeakerTracker({ readName, isSelf = () => false, keepMs = KEEP_MS
     return `${det.platform}:${q(t.x)},${q(t.y)},${q(t.w)},${q(t.h)}`;
   }
 
-  // The platforms shorten a long name to fit a small tile ("Brando Fernan...").
-  // When the whole name was seen elsewhere (a bigger tile, the captions), use it.
   function complete(name) {
     if (!name) return name;
     const stem = name.replace(/\s*(\.{2,}|…)$/, '');
@@ -56,15 +42,12 @@ function createSpeakerTracker({ readName, isSelf = () => false, keepMs = KEEP_MS
       .then(() => readName(labelPng, key))
       .then((raw) => {
         const name = cleanName(raw);
-        // A read that fails (the label was mid-animation, covered) keeps the old name.
         if (name) { entry.name = name; entry.sig = sig || null; learn(name); }
       })
       .catch(() => {})
       .finally(() => { entry.pending = false; entry.readAt = t; });
   }
 
-  // det: detectActiveTile() result or null; labelPng: Buffer, or a function
-  // returning one (only called when a read is needed); sig: labelSignature().
   function observe(t, det, labelPng, sig) {
     const key = det ? keyOf(det) : null;
     samples.push({ t, key });
@@ -78,7 +61,6 @@ function createSpeakerTracker({ readName, isSelf = () => false, keepMs = KEEP_MS
     }
   }
 
-  // The speaker title read off the live captions at time t.
   function observeCaption(t, raw) {
     const name = cleanName(raw);
     if (!name) return;
@@ -87,8 +69,6 @@ function createSpeakerTracker({ readName, isSelf = () => false, keepMs = KEEP_MS
     while (captions.length && captions[0].t < t - keepMs) captions.shift();
   }
 
-  // Majority name over [t0, t1]. The app user's own tile never wins: their
-  // voice is on the mic, so system audio during that highlight is someone else.
   function nameAt(t0, t1) {
     const counts = new Map();
     for (const s of samples) {
@@ -102,10 +82,9 @@ function createSpeakerTracker({ readName, isSelf = () => false, keepMs = KEEP_MS
     }
     const ranked = [...byName.entries()].sort((a, b) => b[1] - a[1]);
     if (ranked.length) return ranked[0][0];
-    // Nobody framed (a full-screen share, tiles hidden): the captions' title.
     const caps = new Map();
     for (const c of captions) {
-      if (c.t < t0 - SLACK_MS || c.t > t1 + 3000) continue; // captions trail the voice
+      if (c.t < t0 - SLACK_MS || c.t > t1 + 3000) continue;
       const name = complete(c.name);
       if (!isSelf(name)) caps.set(name, (caps.get(name) || 0) + 1);
     }
@@ -113,12 +92,10 @@ function createSpeakerTracker({ readName, isSelf = () => false, keepMs = KEEP_MS
     return capRanked.length ? capRanked[0][0] : null;
   }
 
-  // True when some tile was framed in [t0, t1], named or not.
   function framedAt(t0, t1) {
     return samples.some((s) => s.key && s.t >= t0 - SLACK_MS && s.t <= t1 + SLACK_MS);
   }
 
-  // Latest resolved name, for interims that arrive before a read completes.
   function lastName() {
     for (let i = samples.length - 1; i >= 0; i--) {
       const e = samples[i].key && names.get(samples[i].key);
@@ -132,31 +109,21 @@ function createSpeakerTracker({ readName, isSelf = () => false, keepMs = KEEP_MS
   return { observe, observeCaption, nameAt, framedAt, lastName, reset };
 }
 
-// Model replies come back as "Bruce Clounie", "\"Bruce Clounie\"", "NONE" or a
-// sentence. Keep the whole name; drop platform decorations like "(Presenting)".
 function cleanName(raw) {
   let s = String(raw || '').split('\n')[0].trim().replace(/^["'`*]+|["'`*]+$/g, '').trim();
   s = s.replace(/\s*\((presenting|host|co-host|guest|external|unverified|you|me)[^)]*\)\s*/gi, ' ').replace(/\s+/g, ' ').trim();
-  s = s.replace(/\.$/, (m, i, all) => (/\.{2,}$/.test(all) ? m : '')); // a sentence's full stop, not an ellipsis
+  s = s.replace(/\.$/, (m, i, all) => (/\.{2,}$/.test(all) ? m : ''));
   if (!s || /^(none|unknown|n\/a)$/i.test(s) || s.length > MAX_NAME || s.split(/\s+/).length > 8) return null;
   return s;
 }
 
-// ── Voices ────────────────────────────────────────────────────────────────────
-// The transcription service separates the voices it hears ("speaker 0, 1, 2").
-// A voice has no name of its own; the screen has names but not always (nobody
-// framed, a shared screen) and its frame moves about a second late. Together:
-// every line the screen names is a vote "this voice is that person", and a
-// voice with a clear name keeps it when the screen is silent or, at a change of
-// speaker, still shows the previous person.
-
-const MIN_VOTES = 2;        // weight a name needs before a voice may use it alone
-const MIN_SHARE = 0.6;      // ...and its share of that voice's votes
-const SURE_VOTES = 4;       // a voice this sure of its name can overrule the screen
+const MIN_VOTES = 2;
+const MIN_SHARE = 0.6;
+const SURE_VOTES = 4;
 const SURE_SHARE = 0.75;
 
 function createVoiceNames() {
-  const votes = new Map();   // voice -> Map(name -> weight)
+  const votes = new Map();
 
   function top(voice) {
     const m = votes.get(voice);
@@ -171,12 +138,10 @@ function createVoiceNames() {
     m.set(name, (m.get(name) || 0) + (weight || 1));
     votes.set(voice, m);
   }
-  // The name a voice has earned, or null while it is still unclear.
   function nameFor(voice) {
     const t = top(voice);
     return t && t.weight >= MIN_VOTES && t.share >= MIN_SHARE ? t.name : null;
   }
-  // Another voice that clearly owns this name.
   function ownedByOther(name, voice) {
     for (const v of votes.keys()) {
       if (v === voice) continue;
@@ -185,15 +150,11 @@ function createVoiceNames() {
     }
     return false;
   }
-  // The name for words of one voice, given what the screen showed (or null).
-  // weight: how much this line counts as evidence (longer lines count more).
   function resolve(voice, screenName, weight) {
     const own = nameFor(voice);
     if (!screenName) return own;
     if (own && own !== screenName) {
       const t = top(voice);
-      // This voice is known, and the screen shows a name that is another
-      // voice's: the frame had not moved yet. Not counted as a vote.
       if (t.weight >= SURE_VOTES && t.share >= SURE_SHARE && ownedByOther(screenName, voice)) return own;
     }
     vote(voice, screenName, weight);
@@ -203,10 +164,6 @@ function createVoiceNames() {
   return { resolve, nameFor, vote, reset };
 }
 
-// Words of one result -> stretches of one voice: [{ voice, text, t0, t1, n }]
-// (t0/t1 in the service's seconds). Empty when the words carry no voice.
-// A stretch of one or two words between other voices is nearly always a slip
-// of the voice separation and goes to its neighbour.
 function voiceRuns(words) {
   let runs = [];
   for (const w of words || []) {

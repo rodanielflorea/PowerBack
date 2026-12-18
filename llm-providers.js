@@ -1,8 +1,5 @@
 'use strict';
 
-// Answer-generation backends. Each provider exposes the same three operations
-// (stream, complete, listModels) so main.js can stay provider-agnostic.
-
 const PROVIDERS = {
   xai: {
     id: 'xai',
@@ -33,7 +30,6 @@ const PROVIDERS = {
     defaultModel: 'claude-sonnet-5-5',
     keyHint: 'Get a key at console.anthropic.com.',
     keyPlaceholder: 'Paste Anthropic key (sk-ant-…)…',
-    // Newest first, fastest to most capable.
     fallbackModels: [
       'claude-haiku-5-5',
       'claude-sonnet-5-5',
@@ -55,7 +51,6 @@ const PROVIDERS = {
     defaultModel: 'gpt-6.1-terra',
     keyHint: 'Get a key at platform.openai.com/api-keys.',
     keyPlaceholder: 'Paste OpenAI key (sk-…)…',
-    // GPT-6 series: Luna (fast), Terra (mid), Sol (high-end), Astra (flagship).
     fallbackModels: [
       'gpt-6-luna',
       'gpt-6.1-terra',
@@ -74,8 +69,6 @@ const PROVIDERS = {
     modelsUrl: 'https://api.openai.com/v1/models',
     warmUrl: 'https://api.openai.com/v1/models',
   },
-  // One key for many vendors' models. OpenAI-compatible chat endpoint; model
-  // ids are "vendor/model". The model list is public (no key needed).
   openrouter: {
     id: 'openrouter',
     label: 'OpenRouter',
@@ -105,17 +98,11 @@ const PROVIDERS = {
 
 const PROVIDER_ORDER = ['xai', 'anthropic', 'openai', 'openrouter'];
 
-// Node's default undici keep-alive is ~4s, so a pause between interview
-// questions drops the socket and the next answer pays TLS again. Hold the
-// pool open for the length of a session.
 (function installKeepAlive() {
   for (const id of ['undici', 'node:undici']) {
     try {
       const u = require(id);
       if (!u.Agent || !u.setGlobalDispatcher) continue;
-      // HTTP/1.1, several sockets. HTTP/2 with pipelining:1 serializes every
-      // POST on one connection, so a cache-warm can stall the live stream ~10s
-      // and buffer SSE until the response is complete.
       const opts = {
         keepAliveTimeout: 60_000,
         keepAliveMaxTimeout: 600_000,
@@ -167,9 +154,7 @@ function authHeaders(provider, apiKey, extra) {
     h.Accept = 'text/event-stream';
     h['Cache-Control'] = 'no-cache';
   }
-  // Sticky routing so xAI prompt-cache hits the same server across turns.
   if (provider.id === 'xai' && extra.convId) h['x-grok-conv-id'] = String(extra.convId);
-  // OpenRouter asks apps to say who they are (shown on its usage page).
   if (provider.id === 'openrouter') { h['HTTP-Referer'] = 'https://github.com/rodanielflorea/PowerBack'; h['X-Title'] = 'Ace'; }
   return h;
 }
@@ -216,10 +201,6 @@ function toAnthropicContent(content) {
   return parts.length ? parts : '';
 }
 
-// How much a Claude model thinks before its first words. The 5.x models think
-// by default, which delays an interview answer, so the fast ones are told not
-// to and the big ones to think little; code gets a bit more. Any of these a
-// model refuses, the request is sent again without (streamAttempts).
 function anthropicSpeedFields(model, purpose) {
   const m = String(model || '');
   const code = purpose === 'code';
@@ -241,8 +222,6 @@ function toAnthropicBody(model, messages, { stream, maxTokens }) {
     })),
   };
   if (split.system) {
-    // Mark the (large, stable) system prefix as cacheable so later questions
-    // skip re-prefilling the CV / JD / prompt.
     body.system = [{
       type: 'text',
       text: split.system,
@@ -356,7 +335,6 @@ function textFromAnthropic(data) {
   return blocks.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('').trim();
 }
 
-// GPT-5 and later (GPT-6, GPT-6.1, …): reasoning models with these parameters.
 function isGpt5(model) {
   return /^gpt-([5-9]|\d{2})/i.test(String(model || ''));
 }
@@ -372,16 +350,10 @@ function openaiChatBody(model, messages, { stream, maxTokens, purpose, effort })
     if (isGpt5(model)) body.max_completion_tokens = maxTokens;
     else body.max_tokens = maxTokens;
   }
-  // GPT-5.x defaults to medium reasoning and holds visible tokens until
-  // thinking finishes. Interview answers need first-token speed; code gets a
-  // little thought.
   if (isGpt5(model)) body.reasoning_effort = effort || gptEffort(model, purpose);
   return body;
 }
 
-// The least reasoning a GPT model accepts for this kind of answer. GPT-6.1 Sol,
-// GPT-6 Astra and the Pro models refuse 'none' (400: "does not support
-// 'none'"); for others not yet known, streamAttempts retries with 'low'.
 function gptEffort(model, purpose) {
   if (purpose === 'code') return 'low';
   return /gpt-6\.1-sol|gpt-6-astra|-pro\b/i.test(String(model || '')) ? 'low' : 'none';
@@ -390,21 +362,11 @@ function gptEffort(model, purpose) {
 function xaiChatBody(model, messages, { stream, maxTokens }) {
   const body = { model, messages, stream: !!stream };
   if (maxTokens) body.max_tokens = maxTokens;
-  // Prefer no thinking. Models that reject `none` still get `low`.
   if (isXaiReasoningModel(model)) body.reasoning_effort = 'low';
   else if (/grok-4\.3/i.test(String(model || ''))) body.reasoning_effort = 'none';
   return body;
 }
 
-// OpenRouter: the plain OpenAI chat shape. Reasoning models are asked for
-// the least thinking, kept out of the stream, for a fast first token
-// (`enabled: false` is rejected by Claude: "reasoning is mandatory"); a model
-// that rejects the `reasoning` field gets the body without it (second attempt).
-// Thinking counts against max_tokens on OpenRouter. With the long interview
-// prompt, Claude Haiku 5.5 at "low" thought until the 700-token answer cap ran
-// out (finish_reason "length"): an empty or cut-off answer, seen 2026-12-17.
-// So thinking gets its own room on top of the answer's cap, and Haiku (which
-// OpenRouter lets run without thinking) is asked for none.
 const OPENROUTER_THINKING_ROOM = 2048;
 function openrouterChatBody(model, messages, { stream, maxTokens, lowReasoning, purpose, effort }) {
   const body = { model, messages, stream: !!stream };
@@ -412,8 +374,6 @@ function openrouterChatBody(model, messages, { stream, maxTokens, lowReasoning, 
   if (lowReasoning) body.reasoning = { effort: effort || (purpose === 'code' ? 'medium' : 'low'), exclude: true };
   return body;
 }
-// Models OpenRouter runs with no thinking at all (Sonnet and bigger refuse:
-// "Reasoning is mandatory for this endpoint").
 function openrouterNoThinking(model, purpose) {
   return purpose !== 'code' && /claude-haiku/i.test(String(model || ''));
 }
@@ -436,7 +396,6 @@ function streamAttempts(p, model, messages, { maxTokens, convId, purpose } = {})
     const takeChat = (json) => deltaFromOpenAi(json) || deltaFromOpenAiResponses(json);
     return [
       { url: 'https://api.openai.com/v1/chat/completions', body: chatBody, takeDelta: takeChat },
-      // A model that refuses no reasoning at all: the same with a little.
       ...(effort === 'none' ? [{ url: 'https://api.openai.com/v1/chat/completions', body: openaiChatBody(model, messages, { stream: true, maxTokens: cap, purpose, effort: 'low' }), takeDelta: takeChat }] : []),
       {
         url: 'https://api.openai.com/v1/responses',
@@ -542,18 +501,14 @@ function isChatModelId(provider, id) {
     return !/imagine|voice|tts|stt|image|video/.test(s);
   }
   if (provider.id === 'openai') {
-    // GPT-4 generation models are being retired; only 5.x is offered.
     if (!/^gpt-([5-9]|\d{2})/.test(s)) return false;
     return !/realtime|transcribe|tts|audio|image|search|moderation|instruct|codex|chat-latest/.test(s);
   }
-  // Dated snapshots (claude-…-20251001) are the older generations.
   if (provider.id === 'anthropic') return s.startsWith('claude-') && !/-\d{8}$/.test(s);
   if (provider.id === 'openrouter') return !/:batch$|:free$|:online$|-image\b|\bimage-|-tts\b|-audio\b|embedding/.test(s);
   return true;
 }
 
-// OpenRouter lists hundreds of models; keep the text chat ones, the curated
-// list first, then the rest newest first.
 function openrouterModelIds(data, fallback) {
   const rows = (data || []).filter((m) => m && m.id && isChatModelId(PROVIDERS.openrouter, m.id)).filter((m) => {
     const out = (m.architecture && m.architecture.output_modalities) || [];
