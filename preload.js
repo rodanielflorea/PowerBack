@@ -142,6 +142,7 @@ contextBridge.exposeInMainWorld('api', {
   getAppInfo: () => ipcRenderer.invoke('get-app-info'),
   onUpdaterStatus: (cb) => ipcRenderer.on('updater-status', (_e, v) => cb(v)),
   onUpdateOffer: (cb) => ipcRenderer.on('update-offer', (_e, v) => cb(v)),
+  onUpdateNotice: (cb) => ipcRenderer.on('update-notice', (_e, v) => cb(v)),
   updateAnswer: (accept) => ipcRenderer.invoke('update-answer', !!accept),
   updateCancel: () => ipcRenderer.invoke('update-cancel'),
   sendSignaling: (msg) => ipcRenderer.send('signaling-out', msg),

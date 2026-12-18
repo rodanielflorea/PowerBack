@@ -1711,6 +1711,15 @@ if (window.api && window.api.onUpdateOffer) {
   });
 }
 
+if (window.api && window.api.onUpdateNotice) {
+  window.api.onUpdateNotice((n) => {
+    if (!n || !n.version) return;
+    if (n.state === "installing-soon") toast(`Ace ${n.version} installs in ${n.seconds} s and restarts by itself.`, "info");
+    else if (n.state === "put-off") toast(`The update to Ace ${n.version} waits until the call ends.`, "info");
+    else if (n.state === "updated") toast(`Ace was updated to ${n.version}.`, "info");
+  });
+}
+
 if (window.api && window.api.onUpdaterStatus) {
   window.api.onUpdaterStatus((s) => {
     if (s.state === "resumed" && !updateStage) {
