@@ -2664,7 +2664,8 @@ function openSignalingClient(url) {
       return;
     }
     if (msg && msg.type === 'controls') {
-      if (win) win.webContents.send('remote-controls', msg);
+      lastRemoteControls = { ...msg, abbr: modelAbbr(providerOfModel(msg.model), msg.model) };
+      if (win) win.webContents.send('remote-controls', lastRemoteControls);
       return;
     }
     if (msg && msg.type === 'help-request') {
@@ -7010,6 +7011,14 @@ ipcMain.handle('speaker-chat-send', (_e, m) => {
   }
   return sent > 0;
 });
+let lastRemoteControls = null;
+function providerOfModel(model) {
+  const m = String(model || '');
+  if (m.includes('/')) return 'openrouter';
+  if (/^grok/i.test(m)) return 'xai';
+  if (/^claude/i.test(m)) return 'anthropic';
+  return 'openai';
+}
 function remoteControlsState() {
   const provider = chosenProvider();
   return {
@@ -7053,6 +7062,24 @@ function remoteControlSet(connId, msg) {
     if (win && !win.isDestroyed()) win.webContents.send('remote-control', { what, on: !!msg.on });
   }
 }
+ipcMain.handle('show-remote-model-menu', (_e, anchor) => {
+  const c = lastRemoteControls;
+  if (!win || !c || state.network.role !== 'supporter') return false;
+  const ids = [...(c.models || [])];
+  if (c.model && !ids.includes(c.model)) ids.unshift(c.model);
+  const items = [
+    { label: `${c.provider || 'Their'} model for their text answers`, enabled: false },
+    ...ids.map((id) => ({
+      label: (id === c.model ? '• ' : '  ') + id,
+      click: () => {
+        if (id === c.model || !wsClient || wsClient.readyState !== WebSocket.OPEN) return;
+        try { wsClient.send(JSON.stringify({ type: 'control-set', what: 'model', value: id })); } catch {}
+      },
+    })),
+  ];
+  popupNearAnchor(Menu.buildFromTemplate(items), anchor);
+  return true;
+});
 ipcMain.handle('remote-control-set', (_e, what, value) => {
   if (state.network.role !== 'supporter' || !wsClient || wsClient.readyState !== WebSocket.OPEN) return false;
   const msg = { type: 'control-set', what: String(what || '') };
@@ -7156,6 +7183,7 @@ ipcMain.handle('join-online', (_e, { sessionId, label, password: typedPw } = {})
 });
 ipcMain.handle('leave-supporter', () => {
   supporterOnline = null;
+  lastRemoteControls = null;
   disconnectSignalingClient();
   supporterAdmitted = false;
   state.network.role = 'speaker';

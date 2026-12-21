@@ -2774,7 +2774,6 @@ body.in-interview .tab-btn[data-tab="general"],
 body.in-interview .settings-tab[data-tab="general"],
 body.in-interview .setup-only { display: none !important; }
 
-body.role-supporter .rec-btn { display: none !important; }
 
 .save-flash { animation: saveFlash 1.2s var(--ease); }
 @keyframes saveFlash {
@@ -2932,9 +2931,9 @@ body.role-supporter .supporter-invite-btn { display: none !important; }
 .supporter-panel-status { margin: 0; font-weight: 600; }
 .supporter-panel-status.connected { color: var(--green); }
 
-body.role-supporter #recGroup,
-body.role-supporter .rail-model-btn,
+body.role-supporter #recDisplayBtn,
 body.role-supporter .rail-speed-wrap { display: none !important; }
+body.role-supporter .remote-wait { opacity: .45; }
 .supporter-bar {
   display: flex; flex-direction: column; gap: 8px; padding: 10px;
   background: var(--bg); border-bottom: 1px solid var(--border); font-size: 12px;
@@ -2966,17 +2965,10 @@ body.role-supporter .rail-speed-wrap { display: none !important; }
 .supporter-sound-btn.muted { background: var(--danger-bg); border-color: var(--danger-border); color: var(--rec-on); }
 .supporter-sound-btn.muted .snd-on { display: none; }
 .supporter-sound-btn.muted .snd-off { display: inline; }
-.supporter-model-sel { flex: 1; min-width: 0; height: 26px; font-size: 11.5px; padding: 0 6px; }
-.supporter-ctl-btn {
   flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px;
   border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--elev);
   color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; white-space: nowrap;
 }
-.supporter-ctl-btn .ico { font-size: 13px; }
-.supporter-ctl-btn:hover { background: var(--surface); color: var(--text); }
-.supporter-ctl-btn.on { color: var(--success-text); border-color: var(--success-text); }
-.supporter-ctl-btn#supporterRecBtn.on { color: var(--rec-on); border-color: var(--rec-on); }
-.supporter-ctl-btn:disabled { opacity: .55; }
 
 :root { --sup-pane-w: 300px; }
 body.side-pane-open .answer-main { right: var(--sup-pane-w); }
