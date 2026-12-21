@@ -7407,6 +7407,7 @@ function enterSupporterView() {
   remoteThumbs = {};
   renderScreenDisplays();
   setScreenStatus("Waiting for the speaker's screen…", true);
+  renderRemoteControls(null);
   setTimeout(() => { try { composerInput && composerInput.focus(); } catch {} }, 50);
   log(`Supporting ${supporterAddress}`, "info");
 }
@@ -7432,6 +7433,7 @@ async function leaveSupporterView(message) {
   chatClearAll();
   clearMirroredTurns();
   supporterComposerUi(false);
+  renderRemoteControls(null);
   closeSidePane();
   if (message) showJoin(message);
   else showModeSelect();
@@ -7739,6 +7741,70 @@ function applyMirror(msg) {
   }
 }
 if (window.api.onMirrorIn) window.api.onMirrorIn((msg) => applyMirror(msg));
+
+const supporterCtlRow = document.getElementById("supporterCtlRow");
+const supporterModelSel = document.getElementById("supporterModelSel");
+const supporterTxBtn = document.getElementById("supporterTxBtn");
+const supporterRecBtn = document.getElementById("supporterRecBtn");
+let remoteControls = null;
+function renderRemoteControls(c) {
+  remoteControls = c;
+  if (!supporterCtlRow) return;
+  supporterCtlRow.hidden = !c;
+  if (!c) return;
+  if (supporterModelSel && document.activeElement !== supporterModelSel) {
+    supporterModelSel.textContent = "";
+    for (const id of c.models || []) {
+      const o = document.createElement("option");
+      o.value = id; o.textContent = id;
+      supporterModelSel.appendChild(o);
+    }
+    supporterModelSel.value = c.model || "";
+    supporterModelSel.title = `AI model for answers on their computer (${c.provider || "provider"})`;
+  }
+  const setBtn = (btn, on, name) => {
+    if (!btn) return;
+    btn.disabled = false;
+    btn.classList.toggle("on", !!on);
+    btn.title = `${name} on their computer is ${on ? "on. Click to turn it off" : "off. Click to turn it on"}`;
+  };
+  setBtn(supporterTxBtn, c.transcribing, "Transcription");
+  setBtn(supporterRecBtn, c.recording, "Recording");
+}
+if (window.api.onRemoteControls) window.api.onRemoteControls((c) => {
+  if (document.body.classList.contains("role-supporter")) renderRemoteControls(c);
+});
+async function sendRemoteControl(what, value, btn) {
+  if (btn) btn.disabled = true;
+  const ok = await window.api.remoteControlSet(what, value).catch(() => false);
+  if (!ok) { if (btn) btn.disabled = false; toast("Not connected to them.", "err"); return; }
+  if (btn) setTimeout(() => { if (btn.disabled) { btn.disabled = false; toast("Their Ace did not respond to that.", "warn"); } }, 8000);
+}
+if (supporterModelSel) supporterModelSel.addEventListener("change", () => {
+  const m = supporterModelSel.value;
+  if (m && remoteControls && m !== remoteControls.model) sendRemoteControl("model", m, null);
+  supporterModelSel.blur();
+});
+if (supporterTxBtn) supporterTxBtn.addEventListener("click", () => {
+  if (remoteControls) sendRemoteControl("transcription", !remoteControls.transcribing, supporterTxBtn);
+});
+if (supporterRecBtn) supporterRecBtn.addEventListener("click", () => {
+  if (remoteControls) sendRemoteControl("recording", !remoteControls.recording, supporterRecBtn);
+});
+if (window.api.onRemoteControl) window.api.onRemoteControl(async (r) => {
+  if (!r || !document.body.classList.contains("role-speaker")) return;
+  if (r.what === "model") { toast(`Your supporter switched the answer model to ${r.value}.`, "info"); return; }
+  if (r.what === "transcription") {
+    if (r.on && !recState) { await startVoice(); if (recState) toast("Your supporter turned transcription on.", "info"); }
+    else if (!r.on && recState) { await stopVoice(); toast("Your supporter turned transcription off.", "warn"); }
+    return;
+  }
+  if (r.what === "recording") {
+    const rec = typeof window.isRecording === "function" && window.isRecording();
+    if (r.on && !rec && typeof window.startRecording === "function") { await window.startRecording(true); toast("Your supporter started the recording.", "info"); }
+    else if (!r.on && rec && typeof window.stopRecording === "function") { await window.stopRecording(); toast("Your supporter stopped the recording.", "warn"); }
+  }
+});
 
 async function supporterAskAI() {
   const text = composerInput ? composerInput.value.trim() : "";

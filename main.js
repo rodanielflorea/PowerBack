@@ -2351,6 +2351,7 @@ function onSupporterSocket(ws, req) {
     supporterConns.set(id, { ws, ip, port, micMode: initialMicMode });
     appendLogLine(`[supporter] #${id} joined from ${ip}`);
     try { ws.send(JSON.stringify({ type: 'hello', id, micMode: initialMicMode })); } catch {}
+    try { ws.send(JSON.stringify(remoteControlsState())); } catch {}
     for (const m of chatHistory) {
       if (!m || (m.type !== 'chat-text' && m.type !== 'chat-image')) continue;
       try {
@@ -2375,6 +2376,7 @@ function onSupporterSocket(ws, req) {
     if (msg && msg.type === 'control-request') { controlRequest(id); return; }
     if (msg && msg.type === 'control-release') { if (control.connId === id) controlStop('the supporter let go'); return; }
     if (msg && msg.type === 'ci') { controlInput(id, msg.ev); return; }
+    if (msg && msg.type === 'control-set') { remoteControlSet(id, msg); return; }
     if (msg && msg.type === 'remote-submit') {
       const text = typeof msg.text === 'string' ? msg.text.slice(0, 4000) : '';
       if (win) win.webContents.send('remote-submit', { connId: id, mode: msg.mode, text });
@@ -2652,6 +2654,10 @@ function openSignalingClient(url) {
     }
     if (msg && msg.type === 'remote-submit-result') {
       if (win) win.webContents.send('remote-submit-result', msg);
+      return;
+    }
+    if (msg && msg.type === 'controls') {
+      if (win) win.webContents.send('remote-controls', msg);
       return;
     }
     if (msg && msg.type === 'help-request') {
@@ -6903,6 +6909,56 @@ ipcMain.handle('speaker-chat-send', (_e, m) => {
     if (c && c.ws && c.ws.readyState === WebSocket.OPEN) { try { c.ws.send(data); sent++; } catch {} }
   }
   return sent > 0;
+});
+function remoteControlsState() {
+  const provider = chosenProvider();
+  return {
+    type: 'controls',
+    provider: provider.label,
+    model: getAnswerModel(provider.id, 'ANSWER'),
+    models: cachedModelIds(provider).slice(0, 40),
+    transcribing: !!(deepgramActive || xaiActive),
+    recording: recStreams.size > 0,
+  };
+}
+let remoteControlsSent = '';
+function broadcastRemoteControls(force) {
+  if (state.network.role !== 'speaker' || !supporterConns.size) { remoteControlsSent = ''; return; }
+  const data = JSON.stringify(remoteControlsState());
+  if (!force && data === remoteControlsSent) return;
+  remoteControlsSent = data;
+  for (const c of supporterConns.values()) {
+    if (c && c.ws && c.ws.readyState === WebSocket.OPEN) { try { c.ws.send(data); } catch {} }
+  }
+}
+setInterval(() => broadcastRemoteControls(false), 1500);
+function remoteControlSet(connId, msg) {
+  const what = String(msg.what || '');
+  if (what === 'model') {
+    const provider = chosenProvider();
+    const model = String(msg.value || '');
+    if (!cachedModelIds(provider).includes(model)) return;
+    applyAnswerConfig({ model, slot: 'answer' });
+    appendLogLine('[supporter] #' + connId + ' set the text model to ' + model);
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('model-selected', model);
+      emitAnswerConfig();
+      win.webContents.send('remote-control', { what, value: model });
+    }
+    broadcastRemoteControls(true);
+    return;
+  }
+  if (what === 'transcription' || what === 'recording') {
+    appendLogLine('[supporter] #' + connId + ' turned ' + what + (msg.on ? ' on' : ' off'));
+    if (win && !win.isDestroyed()) win.webContents.send('remote-control', { what, on: !!msg.on });
+  }
+}
+ipcMain.handle('remote-control-set', (_e, what, value) => {
+  if (state.network.role !== 'supporter' || !wsClient || wsClient.readyState !== WebSocket.OPEN) return false;
+  const msg = { type: 'control-set', what: String(what || '') };
+  if (msg.what === 'model') msg.value = String(value || '');
+  else msg.on = !!value;
+  try { wsClient.send(JSON.stringify(msg)); return true; } catch { return false; }
 });
 ipcMain.handle('remote-submit', (_e, mode, text) => {
   if (state.network.role !== 'supporter' || !wsClient || wsClient.readyState !== WebSocket.OPEN) return false;
