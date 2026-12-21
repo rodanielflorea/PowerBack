@@ -7747,11 +7747,44 @@ const supporterModelSel = document.getElementById("supporterModelSel");
 const supporterTxBtn = document.getElementById("supporterTxBtn");
 const supporterRecBtn = document.getElementById("supporterRecBtn");
 let remoteControls = null;
+let remoteControlsTimer = null;
+function renderRemoteControlsWaiting(tooOld) {
+  if (!supporterCtlRow) return;
+  supporterCtlRow.hidden = false;
+  const why = tooOld
+    ? "Their Ace is too old for remote controls. They need Ace 2.7.39 or newer."
+    : "Waiting for their Ace…";
+  if (supporterModelSel) {
+    supporterModelSel.textContent = "";
+    const o = document.createElement("option");
+    o.value = ""; o.textContent = tooOld ? "Model: their Ace needs updating" : "Model: waiting for their Ace…";
+    supporterModelSel.appendChild(o);
+    supporterModelSel.value = "";
+    supporterModelSel.disabled = true;
+    supporterModelSel.title = why;
+  }
+  for (const btn of [supporterTxBtn, supporterRecBtn]) {
+    if (!btn) continue;
+    btn.disabled = true;
+    btn.classList.remove("on");
+    btn.title = why;
+  }
+}
 function renderRemoteControls(c) {
   remoteControls = c;
+  if (remoteControlsTimer) { clearTimeout(remoteControlsTimer); remoteControlsTimer = null; }
   if (!supporterCtlRow) return;
-  supporterCtlRow.hidden = !c;
-  if (!c) return;
+  if (!c) {
+    renderRemoteControlsWaiting(false);
+    remoteControlsTimer = setTimeout(() => {
+      remoteControlsTimer = null;
+      const chatMainEl = document.getElementById("chatMain");
+      if (!remoteControls && document.body.classList.contains("role-supporter") && chatMainEl && !chatMainEl.hidden) renderRemoteControlsWaiting(true);
+    }, 8000);
+    return;
+  }
+  supporterCtlRow.hidden = false;
+  if (supporterModelSel) supporterModelSel.disabled = false;
   if (supporterModelSel && document.activeElement !== supporterModelSel) {
     supporterModelSel.textContent = "";
     for (const id of c.models || []) {
