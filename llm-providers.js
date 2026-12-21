@@ -48,10 +48,11 @@ const PROVIDERS = {
     id: 'openai',
     label: 'OpenAI',
     short: 'OpenAI',
-    defaultModel: 'gpt-6.1-terra',
+    defaultModel: 'gpt-5.4-mini',
     keyHint: 'Get a key at platform.openai.com/api-keys.',
     keyPlaceholder: 'Paste OpenAI key (sk-…)…',
     fallbackModels: [
+      'gpt-5.4-mini',
       'gpt-6-luna',
       'gpt-6.1-terra',
       'gpt-6.1-sol',

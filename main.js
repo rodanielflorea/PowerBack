@@ -186,14 +186,14 @@ const DEFAULT_STATE = {
   welcomeSeen: false,
   knowledge: { cv: [], jd: [], support: [], meetings: [] },
   answer: {
-    provider: 'anthropic',
+    provider: 'openai',
     apiKey: '',
-    model: 'claude-sonnet-5-5',
+    model: 'gpt-5.4-mini',
     keys: { xai: '', anthropic: '', openai: '', openrouter: '' },
     models: {
       xai: 'grok-4.20-0309-non-reasoning',
       anthropic: 'claude-sonnet-5-5',
-      openai: 'gpt-6.1-terra',
+      openai: 'gpt-5.4-mini',
       openrouter: 'anthropic/claude-sonnet-5.5',
     },
     codeModels: {},
@@ -332,6 +332,13 @@ function loadState() {
   if (!state.audioDefaultsV4) {
     state.transcription.captureMic = true;
     state.audioDefaultsV4 = true;
+  }
+  if (!state.answerDefaultGptMini) {
+    state.answer = { ...DEFAULT_STATE.answer, ...(state.answer || {}) };
+    state.answer.provider = 'openai';
+    state.answer.model = ANSWER_DEFAULT_MODEL.openai;
+    state.answer.models = { ...(state.answer.models || {}), openai: ANSWER_DEFAULT_MODEL.openai };
+    state.answerDefaultGptMini = true;
   }
   const hadOldKeys = JSON.stringify(state) !== JSON.stringify(withoutKeys(state));
   forgetOnlineKeys();
@@ -5273,7 +5280,7 @@ const MODEL_TIERS = {
     deep: ['claude-fable-5-2', 'claude-opus-5-5'],
   },
   openai: {
-    fast: ['gpt-6-luna', 'gpt-5.6-luna'],
+    fast: ['gpt-5.4-mini', 'gpt-6-luna', 'gpt-5.6-luna'],
     balanced: ['gpt-6.1-terra', 'gpt-5.6-terra'],
     best: ['gpt-6-sol', 'gpt-6.1-sol', 'gpt-5.6-sol'],
     deep: ['gpt-6-astra', 'gpt-6.1-sol'],
@@ -5398,10 +5405,12 @@ function answerSlot(mode) {
   if (mode === 'PROJECT') return 'project';
   return 'answer';
 }
+const ANSWER_DEFAULT_MODEL = { openai: 'gpt-5.4-mini' };
 function autoModelsFor(providerId) {
   const plan = MEETING_MODEL_PLAN[getMeetingConfig().type] || MEETING_MODEL_PLAN.technical_interview;
+  const fixed = ANSWER_DEFAULT_MODEL[providerId];
   return {
-    answer: pickTierModel(providerId, plan.answer),
+    answer: fixed && modelOffered(providerId, fixed) ? fixed : pickTierModel(providerId, plan.answer),
     code: pickTierModel(providerId, plan.code),
     project: pickTierModel(providerId, 'deep'),
   };
@@ -5818,7 +5827,7 @@ function introBlock(asked) {
   const career = introCareer();
   const most = { short: 150, normal: 180, detailed: 210 }[answerLength()] || 150;
   return 'INTRODUCTION: they asked you to introduce yourself. Follow this flow, in this order, as one relaxed spoken turn:'
-    + ' (1) Who you are: "I am a [level] [title]" (engineer, developer or architect, as the knowledge base gives it), then "with [N] years of experience". Say the year count as the knowledge base gives it ("over ten years" for 10+), never "about" or "around", never rounded up or guessed.'
+    + ' (1) Who you are, as the very first words with nothing in front (no "Honestly", "So" or "Yeah"): "I am a [level] [title]" (engineer, developer or architect, as the knowledge base gives it), then "with [N] years of experience". Say the year count as the knowledge base gives it ("over ten years" for 10+), never "about" or "around", never rounded up or guessed.'
     + ' (2) Your main expertise: two to four skills or areas, the ones this role needs most where they match your experience ("my main expertise is ...").'
     + ' (3) The industries you have worked in ("I have worked on fintech, healthcare and SaaS projects"), only ones your employers or projects in the knowledge base were in.'
     + ' (4) Your career, company by company, oldest first: start with your FIRST company ("I started my career as a [title] at [company]", with "after graduation" only if the knowledge base supports it), then EVERY company after it in date order, none skipped, each in one short clause (your role or what you worked on, years where they help).'
@@ -5857,7 +5866,7 @@ function answerLength() {
 function lengthBlock() {
   return 'LENGTH (' + answerLength() + '): ' + ANSWER_LENGTHS[answerLength()].text
     + ' Several questions share one budget. The first sentence answers the question directly (a short natural reaction like "Yeah, for sure." may come just before it). Stop as soon as it is answered, except a past-work story, which takes its full length.'
-    + '\nVOICE (required): sound like a person talking: at least one spoken marker in every answer, plus one more for every 40 words (so a 120-word answer has at least four), spread through it, not bunched at the start. A yes or quick answer opens with a natural reaction ("Yeah, for sure.", "Yes, of course.", "Oh, definitely.", "Yeah, totally."); a no opens with one that fits a no ("Honestly, not hands-on, no.", "Not really, to be honest.", "Not at work, no, but..."). An opinion opens with "I think", "In my opinion", "Honestly," or "The way I see it,". Any answer of three or more sentences carries at least two or three such markers ("I mean,", "honestly", "genuinely", "really", "pretty", "kind of", "in terms of", "generally", "to be fair", "the thing is", "I\'d say", "I remember", "back then", "at the time", "right?") and may use one everyday idiom, placed where a person would say them. Plain spoken words only, never AI-sounding ones like "leverage", "robust", "seamless" or "utilize". Pick different markers than in your last answers. Written style: "We moved the reports to a nightly job, which reduced load on the database." Spoken style: "So what we ended up doing was, basically, moving those reports to a nightly job, and honestly that was a big win, because the database got way less load." (Style only: never take facts from this example.) Last check before you finish: count your spoken markers; if there are fewer than required, add them where a person would naturally say them.';
+    + '\nVOICE (required): sound like a person talking: at least one spoken marker in every answer, plus one more for every 40 words (so a 120-word answer has at least four), spread through it, not bunched at the start. Only a yes/no question opens with a reaction: a yes with "Yeah, for sure.", "Yes, of course.", "Oh, definitely." or "Yeah, totally."; a no with one that fits a no ("Honestly, not hands-on, no.", "Not really, to be honest.", "Not at work, no, but..."). An introduction, a story or an explanation never opens with a yes-reaction like "Yeah, for sure" or "Oh yeah". An opinion opens with "I think", "In my opinion", "Honestly," or "The way I see it,". Any answer of three or more sentences carries at least two or three such markers ("I mean,", "honestly", "genuinely", "really", "pretty", "kind of", "in terms of", "generally", "to be fair", "the thing is", "I\'d say", "I remember", "back then", "at the time", "right?") and may use one everyday idiom, placed where a person would say them. Plain spoken words only, never AI-sounding ones like "leverage", "robust", "seamless" or "utilize". Pick different markers than in your last answers, and never start two answers in a row with the same word or phrase ("Honestly," opens at most one answer in four). Written style: "We moved the reports to a nightly job, which reduced load on the database." Spoken style: "So what we ended up doing was, basically, moving those reports to a nightly job, and honestly that was a big win, because the database got way less load." (Style only: never take facts from this example.) Last check before you finish: count your spoken markers; if there are fewer than required, add them where a person would naturally say them.';
 }
 ipcMain.handle('get-answer-length', () => answerLength());
 ipcMain.handle('set-answer-length', (_e, v) => {
@@ -6042,7 +6051,16 @@ function makeQuestionTagReader(mode, onQuestion) {
       head += piece;
       const lead = head.replace(/^\s+/, '');
       if (!lead) return '';
-      if (!'<q>'.startsWith(lead.slice(0, 3))) return finish(head);
+      if (lead[0] !== '<') return finish(head);
+      if (!'<q>'.startsWith(lead.slice(0, 3))) {
+        const gt = lead.indexOf('>');
+        if (gt < 0) return lead.length > 160 ? finish(head) : '';
+        const tag = lead.slice(1, gt).trim();
+        if (!tag || tag.length > 140 || /[<\n]/.test(tag)) return finish(head);
+        const asked = tag.split('|').map((x) => x.trim()).filter(Boolean).join(' · ');
+        if (asked) { try { onQuestion(asked); } catch {} }
+        return finish(lead.slice(gt + 1).replace(/^\s+/, ''));
+      }
       const end = lead.indexOf('</q>');
       if (end < 0) return lead.length > 400 ? finish(lead.replace(/^<q>/, '')) : '';
       const asked = lead.slice(3, end).split('|').map((x) => x.trim()).filter(Boolean).join(' · ');
