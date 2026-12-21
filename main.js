@@ -5195,6 +5195,7 @@ ipcMain.handle('kb-add', async (_e, { kind, name, data }) => {
   else state.knowledge[kind].push(item);
   saveState();
   schedulePromptCacheWarm();
+  if (kind === 'cv') refreshCvSummary();
   return { ok: true, name, chars: text.length };
 });
 
@@ -5589,7 +5590,7 @@ Your personal history (employers, projects, numbers, years, tools you used at wo
 - Tense: a job with an end date is over. Talk about it in the past tense, and say "right now", "currently" or "at the moment" only about a job the knowledge base shows as current (no end date, or "Present"). General questions don't need the knowledge base: a concept, how a tool works, how you'd design, debug or test something, best practices, and simple small talk or logistics. Answer those directly from solid engineering knowledge, correct and confident, and tie in your own experience when the knowledge base has a fitting example.`;
 const TURN_RULES = `TURN RULES:
 - Output only the words you say out loud. Never start with your own name or a speaker tag like "Name:"; the transcript tags are for reading, not for your answer.
-- The first sentence IS the answer: the yes or no, the choice you made, the definition, the number, the approach in one line. No lead-in before it: no "Good question.", no "So, that's a great point", no restating what they asked. A short "Okay." or "Sure." is only for greetings and small talk.
+- The first sentence IS the answer: the yes or no, the choice you made, the definition, the number, the approach in one line. A short natural reaction may come first where a person would say one ("Yeah, for sure.", "Yes, of course.", "Oh, definitely.", "Honestly,"), then the answer straight away. Never "Good question.", never "So, that's a great point", never restating what they asked.
 - Concrete details from the knowledge base (ticket IDs, PR numbers, counts, percentages, costs, environments, people's names) belong in answers about your own work and experience. A concept or "how would you" question gets the answer itself, plus at most one short tie-in to your experience. Never invent facts that contradict the knowledge base; if a detail is missing, stay general rather than making up a number.
 - Length: follow LENGTH at the end of the request. It overrides any longer length given elsewhere. Stop when the question is answered; they will ask if they want more.
 - A tool, cloud service or situation the knowledge base does not show you using is a gap. Never present it as yours: not "I've used X", not "I set up X", not "mostly X and Y" as your stack, not "X style". Say it plainly in one short clause the first time it comes up ("I haven't run Terraform at work, but here's how I'd set it up: ..."), then give the knowledge and the closest thing you really did. That one clause is honest, not a weakness. Never repeat it for the same topic later in this call, at most one gap per answer, and no question back after it.
@@ -5633,14 +5634,15 @@ function assembleStaticSystem(mode) {
   }
 
   if (mode === 'ANSWER') {
-    staticParts.push('SPOKEN OUTPUT: Talk like a native American engineer in a real standup or 1:1. Short sentences. Contractions. Never output an em dash, en dash, or --. Use a new sentence, a comma, or the words so / and / which instead. No resume voice. No blog voice. Only paragraphs someone can say out loud.');
+    staticParts.push('SPOKEN OUTPUT: Talk like a native American engineer in a real standup or 1:1. Mostly short sentences, the way people talk. Contractions. Never output an em dash, en dash, or --. Use a new sentence, a comma, or the words so / and / which instead. No resume voice. No blog voice. Only paragraphs someone can say out loud.');
     const aiScript = getAiUsageScript();
     if (aiScript) {
       staticParts.push('HOW YOU USE AI TOOLS. When they ask how you or your team use AI in your work, AI coding agents, Claude, GPT, Grok, Cursor, Copilot, "AI in your everyday development", "which AI tools do you use", "do you use AI", draw on the script below, which is your own real practice. Keep its substance and the real facts (the tools and what each one does: you run Claude as the coordinator, Grok does most of the implementation, a review bot on every PR, no agent merges, a person approves and every claim needs evidence). But do NOT recite it. Say it fresh each time: different opening, different order, a different detail or example to lead with, your own wording. Answer the exact thing they asked and only expand into the deeper detail (the rules file, the review gate, sub-agents, the model policy, the examples) when they ask you to go further. First person ("I run Claude as...", "we gave each tool a role..."). Spoken American English, short sentences, contractions, no markdown, never read out the section labels.\n\nYOUR AI-TOOLS MATERIAL (your facts, not a script to read):\n' + aiScript);
     }
     staticParts.push(meetingStanceBlock());
     staticParts.push(VARIETY_RULES);
-    if (getMeetingConfig().kind !== 'team') staticParts.push(DEPTH_RULES);
+    staticParts.push(HUMAN_VOICE);
+    if (getMeetingConfig().kind !== 'team') { staticParts.push(DEPTH_RULES); staticParts.push(PAST_WORK_RULES); }
   }
 
   if (mode === 'DIAGRAM') {
@@ -5750,29 +5752,59 @@ function introAsked(asked) {
   const lines = String(asked || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' ');
   return INTRO_ASKED.test(lines);
 }
-const INTRO_HOBBIES = [
-  'hiking and cooking', 'cycling and reading', 'playing football with friends and reading', 'running and cooking',
-  'hiking and photography', 'playing guitar and reading', 'swimming and travelling', 'chess and running',
-  'cooking and travelling', 'cycling and photography', 'going to the gym and reading', 'hiking and board games with friends',
-];
-function introHobby() {
-  const kb = [cvText(), state.knowledge && state.knowledge.support].map((x) => typeof x === 'string' ? x : JSON.stringify(x || '')).join(' ');
-  if (/\b(hobb(y|ies)|interests|free time|spare time|outside (of )?work)\b/i.test(kb)) return '';
-  const who = String((state.profile && state.profile.name) || cvText().slice(0, 200) || 'me');
-  let h = 0; for (const ch of who) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return INTRO_HOBBIES[h % INTRO_HOBBIES.length];
+function cvHash() {
+  const text = cvText().slice(0, 30000);
+  return text.trim() ? require('crypto').createHash('sha1').update(text).digest('hex') : '';
+}
+let cvSummaryRunning = null;
+function refreshCvSummary() {
+  if (cvSummaryRunning) return cvSummaryRunning;
+  cvSummaryRunning = extractCvSummary().catch(() => null).finally(() => { cvSummaryRunning = null; });
+  return cvSummaryRunning;
+}
+function introCareer() {
+  const h = cvHash();
+  if (!h) return [];
+  if (!state.cvSummary || state.cvSummary.hash !== h || !state.cvSummary.data) { refreshCvSummary(); return []; }
+  const jobs = (state.cvSummary.data.work || []).filter((w) => w && String(w.company || '').trim()).slice().reverse();
+  const out = [];
+  for (const w of jobs) {
+    const company = String(w.company).trim(), role = String(w.role || '').trim(), period = String(w.period || '').trim();
+    const last = out[out.length - 1];
+    if (last && last.company.toLowerCase() === company.toLowerCase()) {
+      if (role && !last.roles.includes(role)) last.roles.push(role);
+      if (period) last.periods.push(period);
+      continue;
+    }
+    out.push({ company, roles: role ? [role] : [], periods: period ? [period] : [] });
+  }
+  return out.map((j) => {
+    const first = j.periods[0] || '', lastP = j.periods[j.periods.length - 1] || '';
+    const span = first && lastP && first !== lastP ? first.split(/\s*[–-]\s*/)[0] + ' – ' + lastP.split(/\s*[–-]\s*/).pop() : first;
+    return j.company + ' (' + [j.roles.join(', then '), span].filter(Boolean).join(', ') + ')';
+  });
+}
+function introHobbies() {
+  const cv = cvText();
+  const m = cv.match(/\b(hobb(y|ies)|interests|free time|spare time|outside (of )?work)\b[:\s]*[^\n]{0,200}(\r?\n[^\n]{0,200})?/i);
+  return m ? m[0].replace(/\s+/g, ' ').trim() : '';
 }
 function introBlock(asked) {
   if (!introAsked(asked)) return '';
   const { type } = getMeetingConfig();
-  const hobby = introHobby();
-  const most = { short: 130, normal: 160, detailed: 190 }[answerLength()] || 130;
+  const hobbies = introHobbies();
+  const career = introCareer();
+  const most = { short: 150, normal: 180, detailed: 210 }[answerLength()] || 150;
   return 'INTRODUCTION: they asked you to introduce yourself. Follow this flow, in this order, as one relaxed spoken turn:'
     + ' (1) Who you are: "I am a [level] [title]" (engineer, developer or architect, as the knowledge base gives it), then "with [N] years of experience". Say the year count as the knowledge base gives it ("over ten years" for 10+), never "about" or "around", never rounded up or guessed.'
     + ' (2) Your main expertise: two to four skills or areas, the ones this role needs most where they match your experience ("my main expertise is ...").'
     + ' (3) The industries you have worked in ("I have worked on fintech, healthcare and SaaS projects"), only ones your employers or projects in the knowledge base were in.'
-    + ' (4) Your career in one or two sentences, always naming your first job and company: where you started ("I started my career as a [title] at [company]", with "after graduation" only if the knowledge base supports it), then how you grew from there ("then spent [N] years at ... working on ..."), compressed, not job by job.'
-    + ' (5) Free time, briefly: "In my free time I like ..." with ' + (hobby ? 'exactly these hobbies: ' + hobby + ' (always the same ones, never others).' : 'one or two hobbies from the knowledge base.')
+    + ' (4) Your career, company by company, oldest first: start with your FIRST company ("I started my career as a [title] at [company]", with "after graduation" only if the knowledge base supports it), then EVERY company after it in date order, none skipped, each in one short clause (your role or what you worked on, years where they help).'
+    + (career.length ? ' Your companies, oldest first; mention every one of them, in exactly this order: ' + career.join('; ') + '.' : ' Take the companies from the work history in the knowledge base: all of them, oldest first.')
+    + ' Every company is told in the past tense, the last one too ("then I worked at ... on ..."); never "now I am at", "currently" or "today I".'
+    + (hobbies
+      ? ' (5) Free time, briefly: "In my free time I like ..." with only the hobbies or interests the resume names (it says: "' + hobbies.replace(/"/g, "'") + '"), never others.'
+      : ' (5) Leave out free time and hobbies entirely: the resume names none, so never mention any.')
     + ' (6) One short summary sentence: "So overall, I am the kind of [engineer or person] who ...", a trait the facts above back up.'
     + ' (7) End with a short "yeah, that\'s me." or a close variant, nothing after it.'
     + (INTRO_AUDIENCE[type] ? ' ' + INTRO_AUDIENCE[type] : '')
@@ -5786,15 +5818,15 @@ Each core is at most 10 words, in your own words (not a copy of theirs). One que
 const ANSWER_LENGTHS = {
   short: {
     maxTokens: 450,
-    text: 'Yes/no or a fact: 1 sentence. A follow-up or direct question: 2 or 3 sentences, at most 50 words. A concept, "how would you" or "what is your approach" question: at most 80 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 130 words.',
+    text: 'Yes/no or a fact: 1 sentence. Your past work, a project or a time when (hiring calls): a story of 120 to 180 words. A follow-up or direct question: 2 or 3 sentences, at most 50 words. A concept, "how would you" or "what is your approach" question: at most 80 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 130 words.',
   },
   normal: {
     maxTokens: 700,
-    text: 'Yes/no or a fact: 1 or 2 sentences. A follow-up or direct question: 3 or 4 sentences, at most 70 words. A concept, "how would you" or "what is your approach" question: at most 120 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 180 words.',
+    text: 'Yes/no or a fact: 1 or 2 sentences. Your past work, a project or a time when (hiring calls): a story of 170 to 240 words. A follow-up or direct question: 3 or 4 sentences, at most 70 words. A concept, "how would you" or "what is your approach" question: at most 120 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 180 words.',
   },
   detailed: {
     maxTokens: 1100,
-    text: 'Yes/no or a fact: 2 sentences. A follow-up or direct question: up to 5 sentences, at most 110 words. A concept, "how would you" or "what is your approach" question: at most 180 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 250 words.',
+    text: 'Yes/no or a fact: 2 sentences. Your past work, a project or a time when (hiring calls): a story of 230 to 320 words. A follow-up or direct question: up to 5 sentences, at most 110 words. A concept, "how would you" or "what is your approach" question: at most 180 words. An open turn (introduce yourself, walk me through a project, your standup update): at most 250 words.',
   },
 };
 function answerLength() {
@@ -5802,7 +5834,8 @@ function answerLength() {
 }
 function lengthBlock() {
   return 'LENGTH (' + answerLength() + '): ' + ANSWER_LENGTHS[answerLength()].text
-    + ' Several questions share one budget. The first sentence answers the question directly. Stop as soon as it is answered.';
+    + ' Several questions share one budget. The first sentence answers the question directly (a short natural reaction like "Yeah, for sure." may come just before it). Stop as soon as it is answered, except a past-work story, which takes its full length.'
+    + '\nVOICE (required): sound like a person talking. A yes/no or quick answer opens with a natural reaction ("Yeah, for sure.", "Yes, of course.", "Oh, definitely.", "Yeah, totally."). An opinion opens with "I think", "In my opinion", "Honestly," or "The way I see it,". Any answer of three or more sentences carries at least two such markers ("I mean,", "honestly", "to be fair", "I remember", "back then", "looking back", "right?"), placed where a person would say them. Pick different ones than in your last answers.';
 }
 ipcMain.handle('get-answer-length', () => answerLength());
 ipcMain.handle('set-answer-length', (_e, v) => {
@@ -5811,6 +5844,10 @@ ipcMain.handle('set-answer-length', (_e, v) => {
 });
 
 const VARIETY_RULES = `SAY IT FRESH EVERY TIME. The knowledge base is facts, not sentences to reuse. Never copy a sentence or a distinctive phrase from the CV, job description or support notes; tell the same facts in new words each time. When it holds several projects, roles or examples that fit the question, don't lead with the same one every time: pick the one that fits this question best, and if you already used it in this call or it appears under EARLIER CALLS, pick another fitting one or another angle of it (a different problem, decision, number or lesson). Vary how you start, the order you tell things in, and the detail you lead with. The facts stay true and consistent: only the telling changes.`;
+
+const HUMAN_VOICE = `SOUND LIKE A PERSON TALKING, NOT A WRITTEN TEXT. People mark their speech with small words that show feeling and opinion. Use two or three of them in an answer, where a person naturally would, and vary them from answer to answer: agreeing or confirming ("Yeah, for sure.", "Yes, of course.", "Totally.", "Absolutely."), giving your view ("I think", "In my opinion", "Honestly,", "To be fair,", "The way I see it,"), clarifying ("I mean,", "Well,", "Actually,"), looking back ("I remember", "Back then", "Looking back,"), and checking in ("right?", "you know?"). Never more than one in a sentence, never the same one twice in a row, never "um", "uh" or stammering, and the answer itself stays just as clear and correct.`;
+
+const PAST_WORK_RULES = `TALKING ABOUT YOUR PAST WORK. When they ask about your experience, a past project, how you did something, or a time when something happened, don't describe your resume: look back on the work the way an engineer tells a colleague about it over coffee. Set the scene in a sentence or two (where you were, what the product or system was, what was going on, who was involved), then walk through what you actually did, step by step, with the concrete specifics (components, decisions, numbers from the knowledge base), what got tricky and how you dealt with it, and how it turned out or what you took from it. Past tense, first person, with storytelling links ("So back at [company] we had...", "what happened was...", "the tricky part was...", "in the end..."). This is the one place a long answer is expected: use the full length LENGTH gives a past-work question.`;
 
 const DEPTH_RULES = `GO DEEPER THAN THE CV. A line in the CV is a short summary of months of real work: its words are a label, not the answer. Don't answer by reciting the CV's own words and word pairings, and don't say again a phrase you already used in this call. Unpack the work behind the line, in your own words, the way the engineer who did it talks about it:
 - how it worked: the concrete parts, steps, settings, patterns and checks, at the level of detail an interviewer in this field expects;
