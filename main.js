@@ -2911,7 +2911,7 @@ function registerHotkeys() {
   if (win) win.webContents.send('hotkeys-changed', { current: { ...state.hotkeys }, failures: { ...hotkeyFailures } });
 }
 
-const UPDATE_CHECK_MS = 30 * 60 * 1000;
+const UPDATE_CHECK_MS = 60 * 1000;
 const AUTO_UPDATE = process.platform === 'win32';
 const AUTO_INSTALL_IDLE_MS = 2 * 60 * 1000;
 const AUTO_INSTALL_NOTICE_MS = 15 * 1000;
@@ -2933,7 +2933,10 @@ let updateQuiet = false;
 function canAutoUpdate() {
   return !!autoUpdater && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE;
 }
+let backgroundCheck = false;
 function updaterStatus(s) {
+  if (backgroundCheck && (s.state === 'checking' || s.state === 'up-to-date')) return;
+  if (backgroundCheck && s.state === 'available' && (updateReady || autoDownloading) && updateVersion === String(s.version || '')) return;
   appendLogLine('[update] ' + s.state + (s.version ? ' v' + s.version : '') + (s.message ? ': ' + s.message : ''));
   if (win && !win.isDestroyed()) win.webContents.send('updater-status', s);
 }
@@ -3021,6 +3024,7 @@ function setupAutoUpdater() {
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     if (updateBusy) return;
     if (quiet) updateQuiet = true;
+    backgroundCheck = !!quiet;
     autoUpdater.checkForUpdates().then(() => { retries = 0; }).catch(() => {
       if (retries >= 5) return;
       retryTimer = setTimeout(() => { retryTimer = null; check(false, quiet); }, 60 * 1000 * ++retries);
@@ -3126,6 +3130,7 @@ ipcMain.handle('check-for-updates', async () => {
   if (updateBusy) return { ok: false, message: 'an update is being installed' };
   try {
     updateAsked = true;
+    backgroundCheck = false;
     const r = await autoUpdater.checkForUpdates();
     return { ok: true, version: r?.updateInfo?.version };
   } catch (e) {
