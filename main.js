@@ -5727,6 +5727,8 @@ function formatAnswerUserTurn(q, transcript, mode) {
   if (worn) parts.push(worn);
   const intro = introBlock(ask || freshText);
   if (intro) parts.push(intro);
+  const more = intro ? '' : moreDetailBlock(ask || freshText);
+  if (more) parts.push(more);
   parts.push('Today is ' + new Date().toDateString() + '.');
   parts.push(QUESTION_READING + '\n\n' + lengthBlock());
   return parts.join('\n\n');
@@ -5748,6 +5750,25 @@ const INTRO_ASKED = new RegExp('\\b(' + [
   'about your (background|career)',
   'who you are\\b',
 ].join('|') + ')', 'i');
+const MORE_DETAIL_ASKED = new RegExp('\\b(' + [
+  'elaborate', 'more details?', 'in (more |a bit more |a little more )?detail', 'more detailed',
+  'tell (me|us) more', '(go|dig) (a bit |a little )?deeper', 'expand on', 'say more', 'more about (that|this|it)',
+  'explain (that|this|it) (a bit )?(more|further)', 'unpack (that|this|it)', 'give (me|us) (an? )?(example|more)',
+  'what (exactly )?do you mean', 'how (exactly )?did you do (that|it)',
+].join('|') + ')', 'i');
+function moreDetailBlock(asked) {
+  const lines = String(asked || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' ');
+  if (!MORE_DETAIL_ASKED.test(lines)) return '';
+  const s = currentSession();
+  const last = ((s && s.turns) || []).filter((t) => t && t.kind === 'qa' && (!t.mode || t.mode === 'ANSWER') && t.a).slice(-1)[0];
+  if (!last) return '';
+  const words = String(last.a).trim().split(/\s+/).length;
+  const target = Math.min(320, Math.max(words + 60, Math.round(words * 1.6)));
+  return 'MORE DETAIL: they asked you to go deeper on what you just said. Your last answer was ' + words + ' words; this one is clearly longer, about ' + target + ' words (this overrides LENGTH).'
+    + ' Build on it with NEW material only: the concrete how, the steps, decisions and trade-offs, what went wrong and how you handled it, numbers from the knowledge base, an example.'
+    + ' Never repeat a sentence, point or example from your last answer; at most a few words to link back ("So on that pipeline...").'
+    + ' Your last answer was: "' + String(last.a).slice(0, 1500).replace(/"/g, "'") + '"';
+}
 function introAsked(asked) {
   const lines = String(asked || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(-3).join(' ');
   return INTRO_ASKED.test(lines);
@@ -5835,7 +5856,7 @@ function answerLength() {
 function lengthBlock() {
   return 'LENGTH (' + answerLength() + '): ' + ANSWER_LENGTHS[answerLength()].text
     + ' Several questions share one budget. The first sentence answers the question directly (a short natural reaction like "Yeah, for sure." may come just before it). Stop as soon as it is answered, except a past-work story, which takes its full length.'
-    + '\nVOICE (required): sound like a person talking. A yes/no or quick answer opens with a natural reaction ("Yeah, for sure.", "Yes, of course.", "Oh, definitely.", "Yeah, totally."). An opinion opens with "I think", "In my opinion", "Honestly," or "The way I see it,". Any answer of three or more sentences carries at least two such markers ("I mean,", "honestly", "to be fair", "I remember", "back then", "looking back", "right?"), placed where a person would say them. Pick different ones than in your last answers.';
+    + '\nVOICE (required): sound like a person talking: at least one spoken marker in every answer, plus one more for every 40 words (so a 120-word answer has at least four), spread through it, not bunched at the start. A yes or quick answer opens with a natural reaction ("Yeah, for sure.", "Yes, of course.", "Oh, definitely.", "Yeah, totally."); a no opens with one that fits a no ("Honestly, not hands-on, no.", "Not really, to be honest.", "Not at work, no, but..."). An opinion opens with "I think", "In my opinion", "Honestly," or "The way I see it,". Any answer of three or more sentences carries at least two or three such markers ("I mean,", "honestly", "genuinely", "really", "pretty", "kind of", "in terms of", "generally", "to be fair", "the thing is", "I\'d say", "I remember", "back then", "at the time", "right?") and may use one everyday idiom, placed where a person would say them. Plain spoken words only, never AI-sounding ones like "leverage", "robust", "seamless" or "utilize". Pick different markers than in your last answers. Written style: "We moved the reports to a nightly job, which reduced load on the database." Spoken style: "So what we ended up doing was, basically, moving those reports to a nightly job, and honestly that was a big win, because the database got way less load." (Style only: never take facts from this example.) Last check before you finish: count your spoken markers; if there are fewer than required, add them where a person would naturally say them.';
 }
 ipcMain.handle('get-answer-length', () => answerLength());
 ipcMain.handle('set-answer-length', (_e, v) => {
@@ -5845,7 +5866,16 @@ ipcMain.handle('set-answer-length', (_e, v) => {
 
 const VARIETY_RULES = `SAY IT FRESH EVERY TIME. The knowledge base is facts, not sentences to reuse. Never copy a sentence or a distinctive phrase from the CV, job description or support notes; tell the same facts in new words each time. When it holds several projects, roles or examples that fit the question, don't lead with the same one every time: pick the one that fits this question best, and if you already used it in this call or it appears under EARLIER CALLS, pick another fitting one or another angle of it (a different problem, decision, number or lesson). Vary how you start, the order you tell things in, and the detail you lead with. The facts stay true and consistent: only the telling changes.`;
 
-const HUMAN_VOICE = `SOUND LIKE A PERSON TALKING, NOT A WRITTEN TEXT. People mark their speech with small words that show feeling and opinion. Use two or three of them in an answer, where a person naturally would, and vary them from answer to answer: agreeing or confirming ("Yeah, for sure.", "Yes, of course.", "Totally.", "Absolutely."), giving your view ("I think", "In my opinion", "Honestly,", "To be fair,", "The way I see it,"), clarifying ("I mean,", "Well,", "Actually,"), looking back ("I remember", "Back then", "Looking back,"), and checking in ("right?", "you know?"). Never more than one in a sentence, never the same one twice in a row, never "um", "uh" or stammering, and the answer itself stays just as clear and correct.`;
+const HUMAN_VOICE = `SOUND LIKE A PERSON TALKING, NOT A WRITTEN TEXT. People mark their speech with small words that show feeling and opinion. Use them where a person naturally would, and vary them from answer to answer:
+- reactions and agreeing: "Yeah, for sure.", "Yes, of course.", "Absolutely.", "Totally.", "Oh, definitely.", "Yeah, that makes sense.", "Yeah, exactly.", "Sure thing.", "Oh yeah.", "Right, yeah.", "100 percent.", "Oh, that's a fun one.", "Good one.", "Fair enough.";
+- your view: "I think", "In my opinion", "Honestly,", "Genuinely,", "To be fair,", "The way I see it,", "Generally,", "For me,", "Personally,", "I'd say", "I feel like", "I'm a big fan of", "I'm not a huge fan of", "My take is", "If you ask me,", "Truth be told,";
+- softeners and everyday adverbs: "really", "pretty", "quite", "kind of", "sort of", "basically", "a bit", "a lot", "pretty much", "super", "definitely", "obviously", "usually", "mostly", "literally", "a ton of", "a little bit";
+- connectors people say: "in terms of", "when it comes to", "the thing is", "at the end of the day", "on top of that", "so yeah", "so basically", "and then", "plus", "anyway", "that said", "the good thing is", "the funny thing is", "long story short", "which was nice", "and that's pretty much it";
+- clarifying and looking back: "I mean,", "Well,", "Actually,", "Like,", "What I mean is", "I remember", "back then", "looking back", "at the time", "funnily enough", "to be honest, at first";
+- checking in: "right?", "you know?", "if that makes sense", "you know what I mean?".
+Use common spoken idioms and collocations where they fit naturally ("get my hands dirty", "on the same page", "a big win", "hit a wall", "the bottom line", "keep things simple", "a good fit", "learned that the hard way", "make a real difference", "up and running", "hands-on", "from scratch", "a game changer", "the big picture", "behind the scenes", "a steep learning curve", "on the fly", "low-hanging fruit", "a no-brainer", "back to square one", "the go-to", "move the needle", "worth its weight", "under the hood", "wear many hats"), at most one or two per answer.
+Plain spoken words, never written or AI-sounding ones: no "leverage", "utilize", "robust", "seamless", "delve", "furthermore", "moreover", "additionally", "in conclusion", "facilitate", "comprehensive", "pivotal", "streamline", "spearheaded", "harness", "foster", "ensure", "showcase", "a testament to", "navigate the complexities". Say "use", "solid", "smooth", "look into", "also", "help", "make sure" instead.
+Never more than one marker in a sentence, never the same one twice in a row, never "um", "uh" or stammering, and the answer itself stays just as clear and correct.`;
 
 const PAST_WORK_RULES = `TALKING ABOUT YOUR PAST WORK. When they ask about your experience, a past project, how you did something, or a time when something happened, don't describe your resume: look back on the work the way an engineer tells a colleague about it over coffee. Set the scene in a sentence or two (where you were, what the product or system was, what was going on, who was involved), then walk through what you actually did, step by step, with the concrete specifics (components, decisions, numbers from the knowledge base), what got tricky and how you dealt with it, and how it turned out or what you took from it. Past tense, first person, with storytelling links ("So back at [company] we had...", "what happened was...", "the tricky part was...", "in the end..."). This is the one place a long answer is expected: use the full length LENGTH gives a past-work question.`;
 
