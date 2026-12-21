@@ -2965,10 +2965,6 @@ body.role-supporter .remote-wait { opacity: .45; }
 .supporter-sound-btn.muted { background: var(--danger-bg); border-color: var(--danger-border); color: var(--rec-on); }
 .supporter-sound-btn.muted .snd-on { display: none; }
 .supporter-sound-btn.muted .snd-off { display: inline; }
-  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px;
-  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--elev);
-  color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; white-space: nowrap;
-}
 
 :root { --sup-pane-w: 300px; }
 body.side-pane-open .answer-main { right: var(--sup-pane-w); }
