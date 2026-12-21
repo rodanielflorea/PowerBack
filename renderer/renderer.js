@@ -2940,6 +2940,7 @@ function modelSlotFor(mode) {
 }
 function updateRailModelBtn(cfg) {
   if (!railModelBtn) return;
+  if (document.body.classList.contains("role-supporter")) { try { paintRemoteButtons(); } catch {} return; }
   const c = cfg || answerCfgCache;
   const slot = modelSlotFor(typeof manualMode !== "undefined" ? manualMode : "ANSWER");
   const id = (c.slots && c.slots[slot]) || c.model || "";
@@ -7742,87 +7743,83 @@ function applyMirror(msg) {
 }
 if (window.api.onMirrorIn) window.api.onMirrorIn((msg) => applyMirror(msg));
 
-const supporterCtlRow = document.getElementById("supporterCtlRow");
-const supporterModelSel = document.getElementById("supporterModelSel");
-const supporterTxBtn = document.getElementById("supporterTxBtn");
-const supporterRecBtn = document.getElementById("supporterRecBtn");
 let remoteControls = null;
 let remoteControlsTimer = null;
-function renderRemoteControlsWaiting(tooOld) {
-  if (!supporterCtlRow) return;
-  supporterCtlRow.hidden = false;
-  const why = tooOld
+let remoteControlsTooOld = false;
+const isSupporterView = () => document.body.classList.contains("role-supporter");
+function paintRemoteButtons() {
+  if (!isSupporterView()) return;
+  const c = remoteControls;
+  const why = remoteControlsTooOld
     ? "Their Ace is too old for remote controls. They need Ace 2.7.39 or newer."
     : "Waiting for their Ace…";
-  if (supporterModelSel) {
-    supporterModelSel.textContent = "";
-    const o = document.createElement("option");
-    o.value = ""; o.textContent = tooOld ? "Model: their Ace needs updating" : "Model: waiting for their Ace…";
-    supporterModelSel.appendChild(o);
-    supporterModelSel.value = "";
-    supporterModelSel.disabled = true;
-    supporterModelSel.title = why;
+  for (const el of [recIndicatorEl, recBtn, railModelBtn]) if (el) el.classList.toggle("remote-wait", !c);
+  if (recIndicatorEl) {
+    recIndicatorEl.classList.toggle("recording", !!(c && c.recording));
+    recIndicatorEl.title = !c ? why : c.recording ? "Recording on their computer. Click to stop it" : "Start recording on their computer";
   }
-  for (const btn of [supporterTxBtn, supporterRecBtn]) {
-    if (!btn) continue;
-    btn.disabled = true;
-    btn.classList.remove("on");
-    btn.title = why;
+  if (recBtn) {
+    recBtn.classList.toggle("on", !!(c && c.transcribing));
+    recBtn.classList.remove("reconnecting");
+    recBtn.title = !c ? why : c.transcribing ? "Transcription on their computer is on. Click to turn it off" : "Start transcription on their computer";
+  }
+  if (railModelBtn) {
+    railModelBtn.textContent = (c && c.abbr) || "M";
+    railModelBtn.title = !c ? why : `Their text answers: ${c.model || "?"}${c.provider ? " (" + c.provider + ")" : ""}. Click to change`;
   }
 }
 function renderRemoteControls(c) {
   remoteControls = c;
   if (remoteControlsTimer) { clearTimeout(remoteControlsTimer); remoteControlsTimer = null; }
-  if (!supporterCtlRow) return;
-  if (!c) {
-    renderRemoteControlsWaiting(false);
-    remoteControlsTimer = setTimeout(() => {
-      remoteControlsTimer = null;
-      const chatMainEl = document.getElementById("chatMain");
-      if (!remoteControls && document.body.classList.contains("role-supporter") && chatMainEl && !chatMainEl.hidden) renderRemoteControlsWaiting(true);
-    }, 8000);
+  if (c) { remoteControlsTooOld = false; paintRemoteButtons(); return; }
+  remoteControlsTooOld = false;
+  if (!isSupporterView()) {
+    if (recIndicatorEl) { recIndicatorEl.classList.remove("recording", "remote-wait"); recIndicatorEl.title = "Start recording (screen + audio)"; }
+    if (recBtn) { recBtn.classList.remove("on", "remote-wait"); updateRecTitle(); }
+    if (railModelBtn) { railModelBtn.classList.remove("remote-wait"); updateRailModelBtn(); }
     return;
   }
-  supporterCtlRow.hidden = false;
-  if (supporterModelSel) supporterModelSel.disabled = false;
-  if (supporterModelSel && document.activeElement !== supporterModelSel) {
-    supporterModelSel.textContent = "";
-    for (const id of c.models || []) {
-      const o = document.createElement("option");
-      o.value = id; o.textContent = id;
-      supporterModelSel.appendChild(o);
-    }
-    supporterModelSel.value = c.model || "";
-    supporterModelSel.title = `AI model for answers on their computer (${c.provider || "provider"})`;
-  }
-  const setBtn = (btn, on, name) => {
-    if (!btn) return;
-    btn.disabled = false;
-    btn.classList.toggle("on", !!on);
-    btn.title = `${name} on their computer is ${on ? "on. Click to turn it off" : "off. Click to turn it on"}`;
-  };
-  setBtn(supporterTxBtn, c.transcribing, "Transcription");
-  setBtn(supporterRecBtn, c.recording, "Recording");
+  paintRemoteButtons();
+  remoteControlsTimer = setTimeout(() => {
+    remoteControlsTimer = null;
+    const chatMainEl = document.getElementById("chatMain");
+    if (!remoteControls && isSupporterView() && chatMainEl && !chatMainEl.hidden) { remoteControlsTooOld = true; paintRemoteButtons(); }
+  }, 8000);
 }
 if (window.api.onRemoteControls) window.api.onRemoteControls((c) => {
-  if (document.body.classList.contains("role-supporter")) renderRemoteControls(c);
+  if (isSupporterView()) renderRemoteControls(c);
 });
+let wasSupporterView = isSupporterView();
+new MutationObserver(() => {
+  const now = isSupporterView();
+  if (now === wasSupporterView) return;
+  wasSupporterView = now;
+  if (!now) renderRemoteControls(null);
+}).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 async function sendRemoteControl(what, value, btn) {
   if (btn) btn.disabled = true;
   const ok = await window.api.remoteControlSet(what, value).catch(() => false);
   if (!ok) { if (btn) btn.disabled = false; toast("Not connected to them.", "err"); return; }
   if (btn) setTimeout(() => { if (btn.disabled) { btn.disabled = false; toast("Their Ace did not respond to that.", "warn"); } }, 8000);
 }
-if (supporterModelSel) supporterModelSel.addEventListener("change", () => {
-  const m = supporterModelSel.value;
-  if (m && remoteControls && m !== remoteControls.model) sendRemoteControl("model", m, null);
-  supporterModelSel.blur();
-});
-if (supporterTxBtn) supporterTxBtn.addEventListener("click", () => {
-  if (remoteControls) sendRemoteControl("transcription", !remoteControls.transcribing, supporterTxBtn);
-});
-if (supporterRecBtn) supporterRecBtn.addEventListener("click", () => {
-  if (remoteControls) sendRemoteControl("recording", !remoteControls.recording, supporterRecBtn);
+function remoteClick(el, act) {
+  if (!el) return;
+  el.addEventListener("click", (e) => {
+    if (!isSupporterView()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!remoteControls) {
+      toast(remoteControlsTooOld ? "Their Ace is too old for remote controls. They need Ace 2.7.39 or newer." : "Waiting for their Ace…", "warn");
+      return;
+    }
+    act();
+  }, true);
+}
+remoteClick(recIndicatorEl, () => sendRemoteControl("recording", !remoteControls.recording, recIndicatorEl));
+remoteClick(recBtn, () => sendRemoteControl("transcription", !remoteControls.transcribing, recBtn));
+remoteClick(railModelBtn, () => {
+  const r = railModelBtn.getBoundingClientRect();
+  window.api.showRemoteModelMenu({ x: r.left, y: r.top, width: r.width, height: r.height }).catch(() => {});
 });
 if (window.api.onRemoteControl) window.api.onRemoteControl(async (r) => {
   if (!r || !document.body.classList.contains("role-speaker")) return;

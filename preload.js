@@ -128,6 +128,7 @@ contextBridge.exposeInMainWorld('api', {
   remoteSubmit: (mode, text) => ipcRenderer.invoke('remote-submit', mode, text || ''),
   onRemoteSubmit: (cb) => ipcRenderer.on('remote-submit', (_e, v) => cb(v)),
   remoteControlSet: (what, value) => ipcRenderer.invoke('remote-control-set', what, value),
+  showRemoteModelMenu: (anchor) => ipcRenderer.invoke('show-remote-model-menu', anchor),
   onRemoteControls: (cb) => ipcRenderer.on('remote-controls', (_e, v) => cb(v)),
   onRemoteControl: (cb) => ipcRenderer.on('remote-control', (_e, v) => cb(v)),
   remoteSubmitResult: (r) => ipcRenderer.send('remote-submit-result', r),
