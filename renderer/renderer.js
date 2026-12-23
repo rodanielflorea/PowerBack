@@ -1928,7 +1928,7 @@ async function persistMeeting(patch) {
     const cfg = await window.api.getAnswerConfig();
     if (cfg && cfg.autoModels && cfg.slots && JSON.stringify(cfg.slots) !== before && document.body.classList.contains("in-interview")) {
       const short = (id) => modelLabel(id).replace(/\s+[⚡⚖🧠🔧🔗].*$/u, "");
-      toast(`Models: text ${short(cfg.slots.answer)} · code ${short(cfg.slots.code)}`, "info");
+      toast(`Models: text ${short(cfg.slots.answer)} · code ${short(cfg.slots.code)} · diagram ${short(cfg.slots.diagram || cfg.slots.code)}`, "info");
     }
     if (cfg) applyAnswerConfigUi(cfg);
   } catch {}
@@ -2927,6 +2927,7 @@ const answerKeyOpenaiEl = document.getElementById("answerKeyOpenai");
 const answerModelEl = document.getElementById("answerModel");
 const answerCodeModelEl = document.getElementById("answerCodeModel");
 const answerProjectModelEl = document.getElementById("answerProjectModel");
+const answerDiagramModelEl = document.getElementById("answerDiagramModel");
 const autoModelsEl = document.getElementById("autoModels");
 const answerModelHeaderEl = document.getElementById("answerModelHeader");
 const answerProviderSelect = document.getElementById("answerProviderSelect");
@@ -2936,7 +2937,7 @@ let currentAnswerEl = null;
 let answerCfgCache = { provider: "xai", model: "grok-4.20-0309-non-reasoning", keys: {}, fallbackModels: [] };
 
 function modelSlotFor(mode) {
-  return mode === "CODE" || mode === "DIAGRAM" ? "code" : mode === "PROJECT" ? "project" : "answer";
+  return mode === "CODE" ? "code" : mode === "DIAGRAM" ? "diagram" : mode === "PROJECT" ? "project" : "answer";
 }
 function updateRailModelBtn(cfg) {
   if (!railModelBtn) return;
@@ -2946,7 +2947,7 @@ function updateRailModelBtn(cfg) {
   const id = (c.slots && c.slots[slot]) || c.model || "";
   railModelBtn.textContent = (c.railAbbrs && c.railAbbrs[slot]) || c.railAbbr || "M";
   const prov = (c.providers || []).find((p) => p.id === c.provider);
-  const what = slot === "code" ? "Code & diagrams" : slot === "project" ? "Project" : "Text answers";
+  const what = slot === "code" ? "Code" : slot === "diagram" ? "Diagrams" : slot === "project" ? "Project" : "Text answers";
   railModelBtn.title = `${what}: ${modelLabel(id).replace(/\s+[⚡⚖🧠🔧🔗].*$/u, "")}${prov ? " (" + prov.label + ")" : ""}${c.autoModels ? " · picked by meeting type" : ""}`;
 }
 
@@ -3086,7 +3087,7 @@ function fillModelSelects(cfg, liveIds) {
   let ids = Array.isArray(liveIds) && liveIds.length ? liveIds.slice() : fallback.slice();
   const curated = fallback.filter((id) => !liveIds || !liveIds.length || ids.includes(id));
   ids = curated.concat(ids.filter((id) => !curated.includes(id)));
-  for (const id of [slots.answer, slots.code, slots.project]) if (id && !ids.includes(id)) ids.unshift(id);
+  for (const id of [slots.answer, slots.code, slots.diagram, slots.project]) if (id && !ids.includes(id)) ids.unshift(id);
   const fill = (sel, value) => {
     if (!sel) return;
     sel.innerHTML = "";
@@ -3102,6 +3103,7 @@ function fillModelSelects(cfg, liveIds) {
   fill(answerModelEl, slots.answer);
   fill(answerModelHeaderEl, slots.answer);
   fill(answerCodeModelEl, slots.code);
+  fill(answerDiagramModelEl, slots.diagram || slots.code);
   fill(answerProjectModelEl, slots.project);
   if (autoModelsEl) autoModelsEl.checked = !!cfg.autoModels;
 }
@@ -3150,6 +3152,7 @@ function setAnswerModel(value, slot) {
 }
 if (answerModelEl) answerModelEl.addEventListener("change", () => setAnswerModel(answerModelEl.value, "answer"));
 if (answerCodeModelEl) answerCodeModelEl.addEventListener("change", () => setAnswerModel(answerCodeModelEl.value, "code"));
+if (answerDiagramModelEl) answerDiagramModelEl.addEventListener("change", () => setAnswerModel(answerDiagramModelEl.value, "diagram"));
 if (answerProjectModelEl) answerProjectModelEl.addEventListener("change", () => setAnswerModel(answerProjectModelEl.value, "project"));
 if (autoModelsEl) autoModelsEl.addEventListener("change", async () => {
   const cfg = await window.api.setAnswerConfig({ autoModels: autoModelsEl.checked });

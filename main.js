@@ -186,17 +186,18 @@ const DEFAULT_STATE = {
   welcomeSeen: false,
   knowledge: { cv: [], jd: [], support: [], meetings: [] },
   answer: {
-    provider: 'openai',
+    provider: 'openrouter',
     apiKey: '',
-    model: 'gpt-5.4-mini',
+    model: 'google/gemini-3.8-flash',
     keys: { xai: '', anthropic: '', openai: '', openrouter: '' },
     models: {
       xai: 'grok-4.20-0309-non-reasoning',
       anthropic: 'claude-sonnet-5-5',
       openai: 'gpt-5.4-mini',
-      openrouter: 'anthropic/claude-sonnet-5.5',
+      openrouter: 'google/gemini-3.8-flash',
     },
-    codeModels: {},
+    codeModels: { openrouter: 'anthropic/claude-opus-5.5' },
+    diagramModels: { openrouter: 'google/gemini-3.8-flash' },
     projectModels: {},
     autoModels: true,
   },
@@ -336,9 +337,15 @@ function loadState() {
   if (!state.answerDefaultGptMini) {
     state.answer = { ...DEFAULT_STATE.answer, ...(state.answer || {}) };
     state.answer.provider = 'openai';
-    state.answer.model = ANSWER_DEFAULT_MODEL.openai;
-    state.answer.models = { ...(state.answer.models || {}), openai: ANSWER_DEFAULT_MODEL.openai };
+    state.answer.model = SLOT_DEFAULT_MODELS.openai.answer;
+    state.answer.models = { ...(state.answer.models || {}), openai: SLOT_DEFAULT_MODELS.openai.answer };
     state.answerDefaultGptMini = true;
+  }
+  if (!state.answerDefaultsOpenRouterV1) {
+    state.answer = { ...DEFAULT_STATE.answer, ...(state.answer || {}) };
+    state.answer.provider = 'openrouter';
+    for (const [slot, model] of Object.entries(SLOT_DEFAULT_MODELS.openrouter)) setSlotModel('openrouter', slot, model);
+    state.answerDefaultsOpenRouterV1 = true;
   }
   const hadOldKeys = JSON.stringify(state) !== JSON.stringify(withoutKeys(state));
   forgetOnlineKeys();
@@ -673,6 +680,7 @@ function showMain() {
   } else {
     showWindow(win);
     if (hiddenBounds) { try { win.setBounds(hiddenBounds); } catch {} }
+    hiddenBounds = null;
   }
   reviveMouseInput(win);
   if (!noActivate()) { try { win.focus(); } catch {} }
@@ -5407,17 +5415,24 @@ function fallbackModelFor(providerId, model) {
   return null;
 }
 function answerSlot(mode) {
-  if (mode === 'CODE' || mode === 'DIAGRAM') return 'code';
+  if (mode === 'CODE') return 'code';
+  if (mode === 'DIAGRAM') return 'diagram';
   if (mode === 'PROJECT') return 'project';
   return 'answer';
 }
-const ANSWER_DEFAULT_MODEL = { openai: 'gpt-5.4-mini' };
+const SLOT_DEFAULT_MODELS = {
+  openrouter: { answer: 'google/gemini-3.8-flash', code: 'anthropic/claude-opus-5.5', diagram: 'google/gemini-3.8-flash' },
+  anthropic: { code: 'claude-opus-5-5', diagram: 'claude-opus-5-5' },
+  openai: { answer: 'gpt-5.4-mini' },
+};
 function autoModelsFor(providerId) {
   const plan = MEETING_MODEL_PLAN[getMeetingConfig().type] || MEETING_MODEL_PLAN.technical_interview;
-  const fixed = ANSWER_DEFAULT_MODEL[providerId];
+  const fixed = SLOT_DEFAULT_MODELS[providerId] || {};
+  const pick = (slot, tier) => (fixed[slot] && modelOffered(providerId, fixed[slot]) ? fixed[slot] : pickTierModel(providerId, tier));
   return {
-    answer: fixed && modelOffered(providerId, fixed) ? fixed : pickTierModel(providerId, plan.answer),
-    code: pickTierModel(providerId, plan.code),
+    answer: pick('answer', plan.answer),
+    code: pick('code', plan.code),
+    diagram: pick('diagram', plan.code),
     project: pickTierModel(providerId, 'deep'),
   };
 }
@@ -5427,13 +5442,15 @@ function applyAutoModels() {
   const picks = autoModelsFor(pid);
   setSlotModel(pid, 'answer', picks.answer);
   setSlotModel(pid, 'code', picks.code);
+  setSlotModel(pid, 'diagram', picks.diagram);
   setSlotModel(pid, 'project', picks.project);
-  appendLogLine(`[models] ${getMeetingConfig().type} on ${pid}: text=${picks.answer} code=${picks.code} project=${picks.project}`);
+  appendLogLine(`[models] ${getMeetingConfig().type} on ${pid}: text=${picks.answer} code=${picks.code} diagram=${picks.diagram} project=${picks.project}`);
   return true;
 }
 function setSlotModel(providerId, slot, model) {
   const a = state.answer;
   if (slot === 'code') a.codeModels = { ...(a.codeModels || {}), [providerId]: model };
+  else if (slot === 'diagram') a.diagramModels = { ...(a.diagramModels || {}), [providerId]: model };
   else if (slot === 'project') a.projectModels = { ...(a.projectModels || {}), [providerId]: model };
   else {
     a.models = { ...(a.models || {}), [providerId]: model };
@@ -5447,7 +5464,8 @@ function getAnswerModel(providerId, mode) {
   if (id !== chosenId && getAnswerProvider().id === id) return standInModel(id, chosenId, getAnswerModel(chosenId, mode));
   if (id !== chosenId && chosenId === 'openrouter' && getAnswerProvider().id === id) return standInModel(id, getAnswerModel('openrouter', mode));
   const slot = answerSlot(mode);
-  if (slot === 'code' && state.answer && state.answer.codeModels && state.answer.codeModels[id]) return state.answer.codeModels[id];
+  if (slot === 'diagram' && state.answer && state.answer.diagramModels && state.answer.diagramModels[id]) return state.answer.diagramModels[id];
+  if ((slot === 'code' || slot === 'diagram') && state.answer && state.answer.codeModels && state.answer.codeModels[id]) return state.answer.codeModels[id];
   if (slot === 'project' && state.answer && state.answer.projectModels && state.answer.projectModels[id]) return state.answer.projectModels[id];
   const currentProvider = (state.answer && state.answer.provider) || 'openai';
   if (id === currentProvider && state.answer && state.answer.model) {
@@ -5473,6 +5491,7 @@ function publicAnswerConfig() {
   const slots = {
     answer: getAnswerModel(provider.id, 'ANSWER'),
     code: getAnswerModel(provider.id, 'CODE'),
+    diagram: getAnswerModel(provider.id, 'DIAGRAM'),
     project: getAnswerModel(provider.id, 'PROJECT'),
   };
   return {
@@ -5489,6 +5508,7 @@ function publicAnswerConfig() {
     railAbbrs: {
       answer: modelAbbr(provider.id, slots.answer),
       code: modelAbbr(provider.id, slots.code),
+      diagram: modelAbbr(provider.id, slots.diagram),
       project: modelAbbr(provider.id, slots.project),
     },
   };
@@ -5518,7 +5538,7 @@ function applyAnswerConfig(cfg) {
   const providerChanged = next.provider !== (prev.provider || 'openai');
   state.answer = next;
   if ((providerChanged || cfg.autoModels === true) && next.autoModels !== false) applyAutoModels();
-  if (cfg.model) setSlotModel(next.provider, ['code', 'project'].includes(cfg.slot) ? cfg.slot : 'answer', cfg.model);
+  if (cfg.model) setSlotModel(next.provider, ['code', 'diagram', 'project'].includes(cfg.slot) ? cfg.slot : 'answer', cfg.model);
 
   applyBuiltinKeys();
   saveState();
@@ -6577,7 +6597,7 @@ function showModelMenu(anchor, mode) {
   const ids = cachedModelIds(provider);
   if (current && !ids.includes(current)) ids.unshift(current);
   prefetchModelList(provider);
-  const slotName = slot === 'code' ? 'Code & diagram answers' : slot === 'project' ? 'Project answers' : 'Text answers';
+  const slotName = slot === 'code' ? 'Code answers' : slot === 'diagram' ? 'Diagram answers' : slot === 'project' ? 'Project answers' : 'Text answers';
   const auto = !state.answer || state.answer.autoModels !== false;
 
   const items = [
@@ -7116,7 +7136,8 @@ ipcMain.handle('step-text-scale', (_e, dir) => {
 
 ipcMain.handle('set-side-pane', (_e, open, width) => {
   if (!win || win.isDestroyed()) return false;
-  const b = win.getBounds();
+  const hidden = !!hiddenBounds && !isMainShown();
+  const b = hidden ? hiddenBounds : win.getBounds();
   const base = baseWindowSize(b);
   const wa = screen.getDisplayMatching(b).workArea;
   if (open && !sidePaneExtra) {
@@ -7127,7 +7148,8 @@ ipcMain.handle('set-side-pane', (_e, open, width) => {
     sidePaneShiftX = b.x - x;
     win.setResizable(true);
     win.setMinimumSize(Math.min(w, 360 + extra), Math.min(base.height, 360));
-    win.setBounds({ x, y: b.y, width: w, height: base.height });
+    if (hidden) hiddenBounds = { x, y: b.y, width: w, height: base.height };
+    else win.setBounds({ x, y: b.y, width: w, height: base.height });
   } else if (!open && sidePaneExtra) {
     sidePaneExtra = 0;
     const x = Math.min(Math.max(b.x + sidePaneShiftX, wa.x), wa.x + wa.width - base.width);
@@ -7137,9 +7159,12 @@ ipcMain.handle('set-side-pane', (_e, open, width) => {
     win.setMinimumSize(1, 1);
     win.setResizable(false);
     const want = { x, y, width: base.width, height: base.height };
-    win.setBounds(want);
-    const got = win.getBounds();
-    if (got.width !== want.width || got.height !== want.height || got.x !== want.x) win.setBounds(want);
+    if (hidden) hiddenBounds = want;
+    else {
+      win.setBounds(want);
+      const got = win.getBounds();
+      if (got.width !== want.width || got.height !== want.height || got.x !== want.x) win.setBounds(want);
+    }
   }
   return true;
 });

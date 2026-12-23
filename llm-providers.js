@@ -74,7 +74,7 @@ const PROVIDERS = {
     id: 'openrouter',
     label: 'OpenRouter',
     short: 'OpenRouter',
-    defaultModel: 'anthropic/claude-sonnet-5.5',
+    defaultModel: 'google/gemini-3.8-flash',
     keyHint: 'Get a key at openrouter.ai/keys.',
     keyPlaceholder: 'Paste OpenRouter key (sk-or-…)…',
     fallbackModels: [
